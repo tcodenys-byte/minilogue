@@ -59,6 +59,8 @@ public:
     std::atomic<float> joyY{0.f};                  // -1..1  (joystick Y)
     std::atomic<float> aftertouch{0.f};            // 0..1
     std::atomic<bool> seqPlaying{false};           // panel PLAY
+    std::atomic<bool> recording{false};            // panel REC
+    std::atomic<int> uiStep{-1};                   // step to light on the panel (playing or recording)
     float hostBpm = 120.f; bool hostPlaying = false; double hostPpq = 0; bool hostPpqValid = false;
 
     void prepare(double sampleRate, int /*maxBlock*/) {
@@ -71,17 +73,52 @@ public:
     // ---------------------------------------------------------------- MIDI
     void noteOn(int note, int vel) {
         held.push_back({note, vel});
+        if (recording.load()) recordNote(note, vel);
         if (isArp()) { arpNotes(); if (prog.getClamped(VM_TYPE) == 0) latchAdd(note, vel); return; }
         keyOn(note, vel);
     }
     void noteOff(int note) {
         for (size_t i = 0; i < held.size(); i++) if (held[i].note == note) { held.erase(held.begin() + (long)i); break; }
+        if (recording.load() && !seqPlaying.load() && held.empty() && chordCount > 0) commitStepChord();
         if (isArp()) { arpNotes(); return; }
         keyOff(note);
     }
     void allNotesOff() {
         held.clear(); latched.clear();
         for (auto& v : voices) v.release();
+    }
+
+    // ---------------------------------------------------------------- recording
+    // Step recording (REC while stopped): play a note or chord, release the keys and it is written to the
+    // current step, which then advances; rest() leaves a step empty. Stopping REC sets the sequence length to
+    // the number of steps entered. Real-time recording (REC while playing): notes go into the playing step.
+    void startRec() {
+        const std::lock_guard<std::mutex> g(lock);
+        recStep = 0; recCount = 0; chordCount = 0;
+        recording = true;
+        uiStep = seqPlaying.load() ? uiStep.load() : 0;
+    }
+    void stopRec() {
+        const std::lock_guard<std::mutex> g(lock);
+        if (!seqPlaying.load() && recCount > 0) prog.set(SEQ_LENGTH, recCount);
+        recording = false;
+        chordCount = 0;
+        if (!seqPlaying.load()) uiStep = -1;
+    }
+    void rest() {   // REST: an empty step (step recording) / clears the playing step (real-time)
+        const std::lock_guard<std::mutex> g(lock);
+        if (!recording.load()) return;
+        const int step = seqPlaying.load() ? std::max(0, seqStep) : recStep;
+        clearStep(step);
+        if (!seqPlaying.load()) advanceRec();
+    }
+    void clearSequence() {
+        const std::lock_guard<std::mutex> g(lock);
+        for (int st = 0; st < 16; st++) clearStep(st);
+        prog.set(SEQ_STEP_ON, 0xFFFF);
+        prog.set(SEQ_ACTIVE_STEPS, 0xFFFF);
+        prog.set(SEQ_LENGTH, 16);
+        recStep = 0; recCount = 0; chordCount = 0;
     }
 
     // ---------------------------------------------------------------- audio
@@ -520,10 +557,51 @@ private:
     }
 
     // ---- sequencer (plays the program's 16 steps when PLAY is on)
+    int recStep = 0, recCount = 0, chordCount = 0;
+    int chordNotes[8] = {}, chordVels[8] = {};
+    void writeStepNote(int step, int slot, int note, int vel) {
+        uint8_t* p = &prog.raw[(size_t)(kStepBase + step * kStepSize)];
+        const int gate = prog.getClamped(SEQ_GATE);
+        p[slot] = (uint8_t)note;
+        p[8 + slot] = (uint8_t)std::max(1, vel);
+        p[16 + slot] = (uint8_t)(0x80 | (gate & 0x7F));
+        prog.set(SEQ_STEP_ON, prog.get(SEQ_STEP_ON) | (1 << step));
+        prog.set(SEQ_ACTIVE_STEPS, prog.get(SEQ_ACTIVE_STEPS) | (1 << step));
+    }
+    void clearStep(int step) {
+        uint8_t* p = &prog.raw[(size_t)(kStepBase + step * kStepSize)];
+        std::memset(p, 0, 24);   // notes, velocities, gates (motion data kept)
+    }
+    void advanceRec() {
+        recStep++;
+        recCount = std::max(recCount, recStep);
+        if (recStep >= 16) { prog.set(SEQ_LENGTH, 16); recording = false; uiStep = -1; return; }
+        uiStep = recStep;
+    }
+    void recordNote(int note, int vel) {
+        const std::lock_guard<std::mutex> g(lock);
+        if (seqPlaying.load()) {   // real-time: add to the step that is playing
+            const int step = std::max(0, seqStep);
+            int slot = -1;
+            for (int k = 0; k < 8; k++) if (prog.stepNote(step, k) == note && prog.stepVelocity(step, k)) { slot = k; break; }
+            if (slot < 0) for (int k = 0; k < 8; k++) if (!prog.stepVelocity(step, k) || !prog.stepNote(step, k)) { slot = k; break; }
+            if (slot >= 0) writeStepNote(step, slot, note, vel);
+            return;
+        }
+        if (chordCount < 8) { chordNotes[chordCount] = note; chordVels[chordCount] = vel; chordCount++; }
+    }
+    void commitStepChord() {
+        const std::lock_guard<std::mutex> g(lock);
+        clearStep(recStep);
+        for (int k = 0; k < chordCount; k++) writeStepNote(recStep, k, chordNotes[k], chordVels[k]);
+        chordCount = 0;
+        advanceRec();
+    }
+
     void runSeq(int m, double bps) {
         const bool play = seqPlaying.load();
         if (!play) {
-            if (seqStep >= 0) { seqNotesOff(); seqStep = -1; seqPos = 0; for (auto& mv : motionVal) mv = -1; }
+            if (seqStep >= 0) { seqNotesOff(); seqStep = -1; seqPos = 0; for (auto& mv : motionVal) mv = -1; uiStep = recording.load() ? recStep : -1; }
             return;
         }
         static const double resBeats[5] = {0.25, 0.5, 1.0, 2.0, 4.0};
@@ -553,6 +631,7 @@ private:
     void seqStart(int step) {
         seqNotesOff();
         seqStep = step;
+        uiStep = step;
         const int stepOn = prog.get(SEQ_STEP_ON), active = prog.get(SEQ_ACTIVE_STEPS), motionOn = prog.get(SEQ_MOTION_ON);
         // motion
         for (int s = 0; s < 4; s++) {

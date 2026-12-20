@@ -52,7 +52,7 @@ public:
     int currentProgram = 0;
     juce::String lastTouched;                      // "CUTOFF 512" for the display
     std::atomic<int> touchedField{-1};
-    int sequencerStep() const { return displayStep.load(); }
+    int sequencerStep() const { return engine.uiStep.load(); }
     void toggleStep(int step);                      // step on/off in the program's sequence
     bool stepOn(int step) const;
     bool stepHasNotes(int step) const;

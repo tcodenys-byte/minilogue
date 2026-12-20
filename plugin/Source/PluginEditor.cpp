@@ -194,7 +194,12 @@ void Display::paint(juce::Graphics& g) {
         line(juce::String(fields()[f].name).toUpperCase() + "  " + vs, 0.9f);
     } else line("mlxd  ready", 0.6f);
     const auto st = proc.engine.status();
-    if (!st.empty()) line(juce::String(st), 0.75f);
+    const int step = proc.sequencerStep();
+    if (proc.engine.recording.load() || proc.engine.seqPlaying.load()) {
+        juce::String t = proc.engine.recording.load() ? (proc.engine.seqPlaying.load() ? "REC (REAL TIME)" : "STEP REC") : "PLAY";
+        if (step >= 0) t << "  STEP " << (step + 1) << "/" << proc.field(SEQ_LENGTH);
+        line(t, 0.9f);
+    } else if (!st.empty()) line(juce::String(st), 0.75f);
     else {
         const int mt = proc.field(MULTI_TYPE);
         juce::String m = mt == 0 ? "NOISE " + juce::String(noiseName(proc.field(SEL_NOISE)))
@@ -618,12 +623,20 @@ void MlxdEditor::layoutPanel() {
     Section("", {436, 482, 344, 126});
     B("MOTION MODE", [] {}, nullptr, {448, by, 76, bh});
     B("PLAY", [this] { proc.engine.seqPlaying = !proc.engine.seqPlaying.load(); }, [this] { return proc.engine.seqPlaying.load(); }, {530, by, 76, bh});
-    B("REC", [] {}, nullptr, {612, by, 76, bh});
-    B("REST", [] {}, nullptr, {694, by, 76, bh});
+    B("REC", [this] { if (proc.engine.recording.load()) proc.engine.stopRec(); else proc.engine.startRec(); },
+      [this] { return proc.engine.recording.load(); }, {612, by, 76, bh});
+    B("REST", [this] {
+        if (shift) { proc.engine.clearSequence(); shift = false; proc.lastTouched = "SEQUENCE CLEARED"; }   // SHIFT + REST: clear
+        else proc.engine.rest();
+    }, nullptr, {694, by, 76, bh});
     Section("", {792, 482, 892, 126});
     for (int i = 0; i < 16; i++) {
         auto b = std::make_unique<PanelButton>(juce::String(i + 1), [this, i] { proc.toggleStep(i); },
-                                               [this, i] { return proc.sequencerStep() == i || (proc.stepOn(i) && proc.stepHasNotes(i)); });
+                                               [this, i] {
+                                                   // the playing / recording step blinks; steps with notes stay lit
+                                                   if (proc.sequencerStep() == i) return (juce::Time::getMillisecondCounter() / 120) % 2 == 0;
+                                                   return proc.stepOn(i) && proc.stepHasNotes(i);
+                                               });
         b->setBounds(802 + i * 55, by, 50, bh);
         content.addAndMakeVisible(*b);
         steps.push_back(std::move(b));

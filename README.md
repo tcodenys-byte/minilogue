@@ -31,8 +31,11 @@ and download **mlxd-windows-x64**. It contains `mlxd.vst3` (copy the whole folde
 - **MULTI ENGINE:** the switch picks NOISE / VPM / USR, TYPE picks the noise type, VPM type or user slot, SHAPE
   is the shape. Turn **SHIFT** on to make the SHAPE knob edit SHIFT SHAPE.
 - **EFFECTS:** DEL / REV / MOD selects which effect the ON/OFF, SELECT (type), TIME and DEPTH controls edit.
-- **PLAY** runs the program's step sequence (following the host transport when it is playing); steps 1–16
-  light where the sequence has notes, and clicking a step turns it off or on.
+- **Sequencer:** PLAY runs the program's 16-step sequence (following the host transport when it is playing),
+  REC records step by step or in real time, REST enters rests. See the
+  [sequencer tutorial](docs/SEQUENCER-TUTORIAL.md).
+- **BROWSE** opens the preset browser: every program in `C:\Users\hg\Documents\mlxd` and its sub-folders,
+  searchable. Click to load, double-click to load and close; FOLDER picks another folder.
 - **Joystick:** left/right bends pitch; up/down drives the program's joystick assignments. MIDI pitch bend,
   mod wheel (CC1, joystick up), CC2 (joystick down) and aftertouch work too.
 - **WRITE / SAVE** saves the current program as `.mnlgxdprog`. The plugin's saved state keeps the program, the
