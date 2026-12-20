@@ -1,0 +1,151 @@
+#pragma once
+#include "PluginProcessor.h"
+
+// The panel: controls in the hardware's arrangement (sections left to right: master, display & voice mode,
+// VCO 1/2, multi engine, mixer, filter, EGs & LFO, effects; edit / sequencer buttons and steps 1-16 below),
+// drawn in byte's light panel / black knob / orange accent style.
+namespace ui {
+
+struct Colours {
+    static juce::Colour panel() { return juce::Colour(0xffdcd7cb); }
+    static juce::Colour panelDark() { return juce::Colour(0xffc9c3b5); }
+    static juce::Colour frame() { return juce::Colour(0xffbfb8a9); }
+    static juce::Colour text() { return juce::Colour(0xff2f2d2a); }
+    static juce::Colour subtext() { return juce::Colour(0xff5d5a54); }
+    static juce::Colour accent() { return juce::Colour(0xffe0592a); }
+    static juce::Colour knob() { return juce::Colour(0xff1c1c1e); }
+    static juce::Colour button() { return juce::Colour(0xff2b2b2e); }
+    static juce::Colour display() { return juce::Colour(0xff111113); }
+    static juce::Colour displayText() { return juce::Colour(0xfff09a3e); }
+};
+
+class MlxdLook : public juce::LookAndFeel_V4 {
+public:
+    MlxdLook();
+    void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
+    juce::Font labelFont(float h) const;
+};
+
+// a knob bound to a program field (or a function choosing the field, for the routed controls)
+class Knob : public juce::Component {
+public:
+    Knob(MlxdProcessor& p, juce::String label, std::function<int()> fieldFn, bool big = false, bool bipolar = false);
+    void resized() override;
+    void paint(juce::Graphics&) override;
+    void refresh();
+    juce::Slider slider;
+private:
+    MlxdProcessor& proc;
+    juce::String label;
+    std::function<int()> fieldFn;
+    bool big, bipolar;
+    int boundField = -1;
+};
+
+// a multi-position switch: labels stacked with an LED for the selected position; click a label to select
+class Switch : public juce::Component {
+public:
+    Switch(MlxdProcessor& p, juce::String title, juce::StringArray positions, std::function<int()> get, std::function<void(int)> set, bool horizontal = false);
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void refresh() { const int v = get(); if (v != value) { value = v; repaint(); } }
+private:
+    MlxdProcessor& proc;
+    juce::String title;
+    juce::StringArray positions;
+    std::function<int()> get;
+    std::function<void(int)> set;
+    bool horizontal;
+    int value = -1;
+    juce::Rectangle<float> itemArea(int i) const;
+};
+
+// a panel push button with an orange LED bar
+class PanelButton : public juce::Component {
+public:
+    PanelButton(juce::String text, std::function<void()> click, std::function<bool()> lit = nullptr, juce::String sub = {});
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override { down = true; repaint(); }
+    void mouseUp(const juce::MouseEvent& e) override { down = false; repaint(); if (contains(e.getPosition()) && click) click(); }
+    void refresh() { const bool l = lit ? lit() : false; if (l != on) { on = l; repaint(); } }
+    std::function<void()> click;
+    std::function<bool()> lit;
+private:
+    juce::String text, sub;
+    bool down = false, on = false;
+};
+
+class Display : public juce::Component {
+public:
+    explicit Display(MlxdProcessor& p) : proc(p) {}
+    void paint(juce::Graphics&) override;
+    int page = 0;   // 0 program, 1 multi engine, 2 units, 3 sequence
+private:
+    MlxdProcessor& proc;
+};
+
+class Joystick : public juce::Component {
+public:
+    explicit Joystick(MlxdProcessor& p) : proc(p) {}
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent& e) override { mouseDrag(e); }
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+private:
+    MlxdProcessor& proc;
+    juce::Point<float> pos;
+};
+
+// the panel surface: section frames, titles and the bottom bar
+class PanelSurface : public juce::Component {
+public:
+    void paint(juce::Graphics&) override;
+    juce::Rectangle<int>* sections = nullptr;
+    juce::String* titles = nullptr;
+    int count = 0;
+    std::function<juce::String()> programText;
+};
+
+} // namespace ui
+
+class MlxdEditor : public juce::AudioProcessorEditor, private juce::Timer {
+public:
+    explicit MlxdEditor(MlxdProcessor&);
+    ~MlxdEditor() override;
+    void paint(juce::Graphics&) override;
+    void resized() override;
+
+    static constexpr int kW = 1700, kH = 880;
+
+private:
+    void timerCallback() override;
+    void layoutPanel();
+    void loadDialog();
+    void saveDialog();
+    void unitsMenu();
+    void showError(const juce::String& e);
+    int multiShapeField() const;
+    int multiTypeField() const;
+    int fxSel() const { return fxSelect; }
+
+    MlxdProcessor& proc;
+    ui::MlxdLook look;
+    ui::PanelSurface content;   // everything, laid out in kW x kH design units and scaled
+    std::vector<std::unique_ptr<ui::Knob>> knobs;
+    std::vector<std::unique_ptr<ui::Switch>> switches;
+    std::vector<std::unique_ptr<ui::PanelButton>> buttons;
+    std::vector<std::unique_ptr<ui::PanelButton>> steps;
+    std::unique_ptr<ui::Display> display;
+    std::unique_ptr<ui::Joystick> joystick;
+    std::unique_ptr<juce::MidiKeyboardComponent> keys;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> sections[16];
+    juce::String sectionTitles[16];
+    int si = 0;
+    bool shift = false;
+    int fxSelect = 0;              // 0 DEL 1 REV 2 MOD (EFFECTS selector)
+    juce::String error; int errorTicks = 0;
+    juce::String lastName;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MlxdEditor)
+};
