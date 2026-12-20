@@ -94,6 +94,11 @@ void MlxdProcessor::setCurrentProgram(int index) {
     applyProgram(library[(size_t)index]);
 }
 
+void MlxdProcessor::initProgram() {
+    applyProgram(Program());   // Program() is the init program: saw VCO 1, filter open, poly, effects off
+    touchedField.store(-1);
+}
+
 const juce::String MlxdProcessor::getProgramName(int index) {
     if (index < 0 || index >= (int)library.size()) return {};
     return juce::String(index + 1).paddedLeft('0', 3) + " " + juce::String(library[(size_t)index].name());

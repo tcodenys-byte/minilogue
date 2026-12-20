@@ -453,9 +453,10 @@ void MlxdEditor::layoutPanel() {
     };
     bar("<", [this] { proc.setCurrentProgram(juce::jmax(0, proc.getCurrentProgram() - 1)); }, {1012, 620, 44, 44});
     bar(">", [this] { proc.setCurrentProgram(juce::jmin(proc.getNumPrograms() - 1, proc.getCurrentProgram() + 1)); }, {1306, 620, 44, 44});
-    bar("LOAD", [this] { loadDialog(); }, {1360, 620, 90, 44});
-    bar("SAVE", [this] { saveDialog(); }, {1456, 620, 90, 44});
-    bar("UNITS", [this] { unitsMenu(); }, {1552, 620, 132, 44});
+    bar("LOAD", [this] { loadDialog(); }, {1360, 620, 78, 44});
+    bar("SAVE", [this] { saveDialog(); }, {1442, 620, 78, 44});
+    bar("INIT", [this] { proc.initProgram(); }, {1524, 620, 76, 44});
+    bar("UNITS", [this] { unitsMenu(); }, {1604, 620, 80, 44});
 
     keys = std::make_unique<juce::MidiKeyboardComponent>(proc.keyboard, juce::MidiKeyboardComponent::horizontalKeyboard);
     keys->setAvailableRange(41, 77);   // 37 keys

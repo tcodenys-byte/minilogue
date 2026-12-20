@@ -42,6 +42,7 @@ public:
     void setField(int f, int value);                // from the panel (notifies the host)
     juce::String loadFile(const juce::File& f);     // .mnlgxdprog/.mnlgxdlib/.mnlgxdpreset/.mnlgxdunit; returns an error or ""
     juce::String saveProgram(const juce::File& f);  // writes a .mnlgxdprog
+    void initProgram();                             // replace the current sound with the init program
     juce::String loadUnit(const juce::File& f, int slot = -1);
     void clearUnit(logue::Module m, int slot);
     juce::String unitName(logue::Module m, int slot) const;
