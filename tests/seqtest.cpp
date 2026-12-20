@@ -1,5 +1,6 @@
 // Sequencer test: step-record a 4-step pattern (with a chord and a rest), play it back, check the steps.
 #include "mlxd_engine.h"
+#include <algorithm>
 #include <cstdio>
 int main() {
     mlxd::Engine e; e.prepare(48000, 256);
@@ -38,6 +39,45 @@ int main() {
     const int st = e.uiStep.load(); e.noteOn(72, 80); run(1); e.noteOff(72); e.stopRec(); e.seqPlaying = false;
     bool found = false; for (int k = 0; k < 8; k++) if (e.prog.stepNote(st, k) == 72) found = true;
     expect(found, "real-time note recorded into the playing step");
+    run(4);
+    // put the pattern back to one note on step 1 for the voice mode checks
+    for (int k = 1; k < 8; k++) e.prog.raw[mlxd::kStepBase + 0 * mlxd::kStepSize + 8 + k] = 0;
+    // voice modes follow the sequencer: step 1 holds one note (C3)
+    auto voicesAtStep1 = [&](int vmType, int depth) {
+        e.prog.set(mlxd::VM_TYPE, vmType); e.prog.set(mlxd::VM_DEPTH, depth);
+        e.seqPlaying = true;
+        std::vector<int> notes; int gated = 0;
+        for (int b = 0; b < 200 && notes.empty(); b++) {
+            const int before = e.uiStep.load();
+            e.process(L.data(), R.data(), 256);
+            if (before != 0 && e.uiStep.load() == 0) { gated = e.gatedVoices(); notes = e.gatedNotes(); }
+        }
+        e.seqPlaying = false; run(4);
+        std::sort(notes.begin(), notes.end());
+        printf("  mode %d depth %4d: %d voices, notes", vmType, depth, gated); for (int n : notes) printf(" %d", n); printf("\n");
+        return notes;
+    };
+    auto uni = voicesAtStep1(3, 600);
+    expect(uni.size() == 4, "UNISON uses all 4 voices on a sequence step");
+    auto chord = voicesAtStep1(2, 300);   // depth 220..292 = Maj, 293..365 = sus4
+    expect(chord.size() == 4 && chord[0] == 48 && chord[1] != 48, "CHORD builds a chord on a sequence step");
+    auto poly = voicesAtStep1(4, 0);
+    expect(poly.size() == 1, "POLY plays the step's single note on one voice");
+    auto duo = voicesAtStep1(4, 700);
+    expect(duo.size() == 2, "POLY duo (depth > 255) doubles the step's note");
+    {   // ARP: the step's chord (step 2: C E G) feeds the arpeggiator
+        e.prog.set(mlxd::VM_TYPE, 1); e.prog.set(mlxd::VM_DEPTH, 200); e.prog.set(mlxd::ARP_RATE, 9);   // RISE 1, 1/64
+        e.seqPlaying = true;
+        std::vector<int> heard;
+        for (int b = 0; b < 400; b++) {
+            e.process(L.data(), R.data(), 256);
+            if (e.uiStep.load() == 1) for (int n : e.gatedNotes()) if (std::find(heard.begin(), heard.end(), n) == heard.end()) heard.push_back(n);
+        }
+        e.seqPlaying = false; run(4);
+        std::sort(heard.begin(), heard.end());
+        printf("  arp on step 2 played:"); for (int n : heard) printf(" %d", n); printf("\n");
+        expect(heard.size() >= 2, "ARP arpeggiates a sequence step's chord");
+    }
     printf(fails ? "%d failures\n" : "sequencer OK\n", fails);
     return fails != 0;
 }

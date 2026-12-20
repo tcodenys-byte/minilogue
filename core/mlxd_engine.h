@@ -156,6 +156,9 @@ public:
         return std::copysign(0.7f + 0.3f * fastTanh(over), x);
     }
 
+    int gatedVoices() const { int n = 0; for (auto& v : voices) if (v.gate) n++; return n; }
+    std::vector<int> gatedNotes() const { std::vector<int> r; for (auto& v : voices) if (v.gate) r.push_back(v.note); return r; }
+
     // the display shows this
     std::string status() const { return unitError; }
     float scope[128] = {};   // last output samples for the display oscilloscope
@@ -435,6 +438,7 @@ private:
     }
     float bpm() const { return hostPlaying || hostBpm > 0 ? (hostPlaying ? hostBpm : prog.getClamped(SEQ_BPM) / 10.f) : 120.f; }
 
+    bool arpWasEmpty = true;
     double arpPhase = 0; int arpIndex = 0; int arpNote = -1; int arpOct = 0; bool arpUp = true;
     double seqPos = 0; int seqStep = -1; std::array<int, 8> seqNotesOn{}; int seqNotesCount = 0; double seqGateEnd = 0;
     std::array<int, 4> motionVal{{-1, -1, -1, -1}};
@@ -513,6 +517,9 @@ private:
         const double len = rateBeats[std::min(10, prog.getClamped(ARP_RATE))];
         const double gate = prog.getClamped(ARP_GATE) / 72.0 * 0.98;
         std::vector<NoteEvent> src = arpSource();
+        // start on the first note immediately (keys pressed or a sequence step), not at the next arp tick
+        if (!src.empty() && arpWasEmpty) { arpPhase = 1.0; arpIndex = 0; }
+        arpWasEmpty = src.empty();
         for (int i = 0; i < m; i++) {
             arpPhase += bps / len;
             if (arpNote >= 0 && arpPhase >= gate) { stopArpNote(); }
@@ -624,8 +631,26 @@ private:
             if (seqPos >= 1.0) { seqPos -= 1.0; seqStart((seqStep + 1) % length); }
         }
     }
+    // sequencer notes go through the voice modes like played notes (unison, chord, poly/duo; in ARP modes
+    // they feed the arpeggiator as held notes)
+    void seqNoteOn(int note, int vel) {
+        if (isArp()) { held.push_back({note, vel}); return; }
+        keyOn(note, vel);
+    }
+    void seqNoteOff(int note) {
+        if (isArp()) {
+            for (size_t i = 0; i < held.size(); i++) if (held[i].note == note) { held.erase(held.begin() + (long)i); break; }
+            return;
+        }
+        const int t = prog.get(VM_TYPE);
+        if (t == 3 || t == 2) {   // mono modes: release only if no other sequence note started since
+            for (auto& v : voices) if (v.gate && (v.note == note || t == 2)) v.release();
+            return;
+        }
+        for (auto& v : voices) if (v.gate && v.note == note) v.release();
+    }
     void seqNotesOff() {
-        for (int k = 0; k < seqNotesCount; k++) for (auto& v : voices) if (v.gate && v.note == seqNotesOn[(size_t)k]) v.release();
+        for (int k = 0; k < seqNotesCount; k++) seqNoteOff(seqNotesOn[(size_t)k]);
         seqNotesCount = 0;
     }
     void seqStart(int step) {
@@ -645,8 +670,7 @@ private:
             if (vel == 0 || note == 0 || (!(gate & 0x80) && (gate & 0x7F) == 0)) continue;
             const int g = gate & 0x7F;
             gateMax = std::max(gateMax, g >= 72 ? 1.02 : g / 72.0);
-            voiceClock++;
-            Voice* v = freeVoice(); v->age = voiceClock; v->start(*this, note, vel, false, 0.f);
+            seqNoteOn(note, vel);
             seqNotesOn[(size_t)seqNotesCount++] = note;
             if (seqNotesCount >= 8) break;
         }

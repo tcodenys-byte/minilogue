@@ -56,12 +56,29 @@ Details:
 4. To wipe a step while it plays, press **REST** while that step is blinking.
 5. Press **REC** to stop recording (the sequence keeps playing), then **PLAY** to stop.
 
-## 4. Mute and unmute steps
+## 4. Voice modes and the sequencer
+
+Sequence notes go through VOICE MODE exactly like notes you play, so you can record a simple line and change
+how it sounds afterwards:
+
+- **POLY:** each step note on its own voice. With DEPTH above about a quarter (DUO), each note is doubled and
+  detuned.
+- **UNISON:** all 4 voices stack on the step's note, detuned by DEPTH. It's a mono mode, so a step with several
+  notes plays the last one.
+- **CHORD:** every step note becomes the chord chosen with DEPTH (5th, sus2, minor, major, 7ths and so on).
+  Record a one-note bass line, switch to CHORD, and it plays chords.
+- **ARP / LATCH:** the step's notes feed the arpeggiator as if you were holding them. DEPTH picks the arp type,
+  and arp rate and gate come from the program. For more than one arp note per step, use an arp rate faster than
+  the step length (a 1/32 arp over 1/16 steps plays two notes per step).
+
+You can switch modes while the sequence plays.
+
+## 5. Mute and unmute steps
 
 Click a step button to switch that step off: its notes stay in the program but don't play, and its light goes
 out. Click again to switch it back on. This works while playing, which is handy for variations.
 
-## 5. Tempo and your DAW
+## 6. Tempo and your DAW
 
 - **In a DAW:** when PLAY is on and the host transport is running, mlxd follows the host's tempo and bar
   position, so the sequence lines up with your song. Start the host to start the pattern on the beat.
@@ -70,7 +87,7 @@ out. Click again to switch it back on. This works while playing, which is handy 
 - Steps are 1/16 notes unless the program sets another step resolution (1/8, 1/4, 1/2 or 1/1). Programs made on
   the hardware keep their resolution.
 
-## 6. Keep it
+## 7. Keep it
 
 Press **SAVE** (or **WRITE**) to save the program, sequence included, as `.mnlgxdprog`. Your DAW project also
 remembers the current program and its sequence.
