@@ -7,22 +7,25 @@
 namespace ui {
 
 struct Colours {
-    static juce::Colour panel() { return juce::Colour(0xffdcd7cb); }
-    static juce::Colour panelDark() { return juce::Colour(0xffc9c3b5); }
-    static juce::Colour frame() { return juce::Colour(0xffbfb8a9); }
-    static juce::Colour text() { return juce::Colour(0xff2f2d2a); }
-    static juce::Colour subtext() { return juce::Colour(0xff5d5a54); }
+    static inline bool dark = false;   // dark theme: charcoal brushed metal, aluminium-cap knobs
+    static juce::Colour panel() { return dark ? juce::Colour(0xff17171a) : juce::Colour(0xffdcd7cb); }
+    static juce::Colour panelDark() { return dark ? juce::Colour(0xff101012) : juce::Colour(0xffc9c3b5); }
+    static juce::Colour frame() { return dark ? juce::Colour(0xff34343a) : juce::Colour(0xffbfb8a9); }
+    static juce::Colour text() { return dark ? juce::Colour(0xffd9d6cf) : juce::Colour(0xff2f2d2a); }
+    static juce::Colour subtext() { return dark ? juce::Colour(0xff8d8a84) : juce::Colour(0xff5d5a54); }
     static juce::Colour accent() { return juce::Colour(0xffe0592a); }
     static juce::Colour knob() { return juce::Colour(0xff1c1c1e); }
-    static juce::Colour button() { return juce::Colour(0xff2b2b2e); }
-    static juce::Colour display() { return juce::Colour(0xff111113); }
+    static juce::Colour button() { return dark ? juce::Colour(0xff2e2e33) : juce::Colour(0xff2b2b2e); }
+    static juce::Colour display() { return juce::Colour(0xff0d0d0f); }
     static juce::Colour displayText() { return juce::Colour(0xfff09a3e); }
+    static juce::Colour well() { return dark ? juce::Colour(0x1effffff) : juce::Colour(0x18000000); }   // switch background
 };
 
 class MlxdLook : public juce::LookAndFeel_V4 {
 public:
     MlxdLook();
     void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
+    static void drawMetalKnob(juce::Graphics&, juce::Point<float> c, float r, float angle);
     juce::Font labelFont(float h) const;
 };
 
@@ -60,6 +63,12 @@ private:
     juce::Rectangle<float> itemArea(int i) const;
 };
 
+// EDIT MODE pages: the parameters on each page (selected with buttons 1-16), and value text for the display
+std::vector<int> editFields(const MlxdProcessor& p, int page);
+juce::String editPageTitle(int page);
+juce::String fieldValueText(const MlxdProcessor& p, int field, int value);
+juce::String fieldLabel(const MlxdProcessor& p, int field);
+
 // a panel push button with an orange LED bar
 class PanelButton : public juce::Component {
 public:
@@ -67,9 +76,14 @@ public:
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override { down = true; repaint(); }
     void mouseUp(const juce::MouseEvent& e) override { down = false; repaint(); if (contains(e.getPosition()) && click) click(); }
-    void refresh() { const bool l = lit ? lit() : false; if (l != on) { on = l; repaint(); } }
+    void refresh() {
+        const bool l = lit ? lit() : false;
+        const juce::String sb = subFn ? subFn() : sub;
+        if (l != on || sb != sub) { on = l; sub = sb; repaint(); }
+    }
     std::function<void()> click;
     std::function<bool()> lit;
+    std::function<juce::String()> subFn;   // live text under the button
 private:
     juce::String text, sub;
     bool down = false, on = false;
@@ -79,7 +93,8 @@ class Display : public juce::Component {
 public:
     explicit Display(MlxdProcessor& p) : proc(p) {}
     void paint(juce::Graphics&) override;
-    int page = 0;   // 0 program, 1 multi engine, 2 units, 3 sequence
+    int page = 0;   // 0 = normal, 1..4 = EDIT MODE pages
+    int sel = 0;    // selected parameter on the page
 private:
     MlxdProcessor& proc;
 };
@@ -116,6 +131,9 @@ private:
     void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
     void returnKeyPressed(int row) override;
     void selectedRowsChanged(int row) override;
+public:
+    void applyTheme();
+private:
     void scan();
     void filter();
     void load(int row);
@@ -141,6 +159,7 @@ public:
     juce::String* titles = nullptr;
     int count = 0;
     std::function<juce::String()> programText;
+    juce::Image metal;   // cached dark-theme texture
 };
 
 } // namespace ui
@@ -152,7 +171,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int kW = 1700, kH = 880;
+    static constexpr int kW = 1700, kH = 686;
 
 private:
     void timerCallback() override;
@@ -163,6 +182,8 @@ private:
     void showError(const juce::String& e);
     int multiShapeField() const;
     int multiTypeField() const;
+    void setTheme(bool dark);
+    void editButton(bool backwards);
     int fxSel() const { return fxSelect; }
 
     MlxdProcessor& proc;
@@ -174,7 +195,7 @@ private:
     std::vector<std::unique_ptr<ui::PanelButton>> steps;
     std::unique_ptr<ui::Display> display;
     std::unique_ptr<ui::Joystick> joystick;
-    std::unique_ptr<juce::MidiKeyboardComponent> keys;
+    ui::Knob* valueKnob = nullptr;   // PROGRAM / VALUE
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<ui::PresetBrowser> browser;
     juce::Rectangle<int> sections[16];
@@ -184,6 +205,7 @@ private:
     int fxSelect = 0;              // 0 DEL 1 REV 2 MOD (EFFECTS selector)
     juce::String error; int errorTicks = 0;
     juce::String lastName;
+    juce::String flash; int flashTicks = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MlxdEditor)
 };

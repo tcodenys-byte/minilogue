@@ -43,6 +43,9 @@ public:
     juce::String loadFile(const juce::File& f);     // .mnlgxdprog/.mnlgxdlib/.mnlgxdpreset/.mnlgxdunit; returns an error or ""
     juce::String saveProgram(const juce::File& f);  // writes a .mnlgxdprog
     void initProgram();
+    void storeToLibrary();                          // SHIFT+WRITE: put the current sound into the current library slot
+    bool darkTheme = false;                         // panel theme (saved with the state and as the default)
+    static juce::PropertiesFile& settings();
     juce::String presetFolder;                      // browser folder (saved with the state); empty = default                             // replace the current sound with the init program
     juce::String loadUnit(const juce::File& f, int slot = -1);
     void clearUnit(logue::Module m, int slot);
@@ -50,7 +53,8 @@ public:
     juce::String programName() const;
     std::vector<mlxd::Program> library;            // programs of the loaded library
     int currentProgram = 0;
-    juce::String lastTouched;                      // "CUTOFF 512" for the display
+    juce::String lastTouched;
+    juce::String flash;                            // short message for the display (e.g. STORED)                      // "CUTOFF 512" for the display
     std::atomic<int> touchedField{-1};
     int sequencerStep() const { return engine.uiStep.load(); }
     void toggleStep(int step);                      // step on/off in the program's sequence

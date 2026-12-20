@@ -616,17 +616,23 @@ private:
         const int length = std::max(1, prog.getClamped(SEQ_LENGTH));
         if (hostPlaying && hostPpqValid) {
             // follow the host position
+            const double sw = (prog.getClamped(SEQ_SWING) - 75) / 150.0;
             const double pos = hostPpq / stepBeats;
-            const int step = (int)std::floor(pos) % length;
-            const double frac = pos - std::floor(pos);
+            const double pair = std::floor(pos / 2.0), inPair = pos - pair * 2.0;   // 0..2 within a pair of steps
+            int step; double frac;
+            if (inPair < 1.0 + sw) { step = (int)(pair * 2) % length; frac = inPair / (1.0 + sw); }
+            else { step = (int)(pair * 2 + 1) % length; frac = (inPair - 1.0 - sw) / (1.0 - sw); }
             if (step != seqStep) { seqStart(step); }
             if (frac >= seqGateEnd) seqNotesOff();
             hostPpq += bps * m;
             return;
         }
+        // swing: in each pair of steps the first is longer and the second shorter (or the reverse)
+        const double sw = (prog.getClamped(SEQ_SWING) - 75) / 150.0;   // -0.5 .. +0.5 of a step
         for (int i = 0; i < m; i++) {
-            seqPos += bps / stepBeats;
             if (seqStep < 0) { seqPos = 0; seqStart(0); continue; }
+            const double len = (seqStep % 2 == 0) ? 1.0 + sw : 1.0 - sw;
+            seqPos += bps / stepBeats / len;
             if (seqNotesCount && seqPos >= seqGateEnd) seqNotesOff();
             if (seqPos >= 1.0) { seqPos -= 1.0; seqStart((seqStep + 1) % length); }
         }

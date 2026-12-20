@@ -23,7 +23,7 @@ void MlxdLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, f
     for (int i = 0; i < dots; i++) {
         const float a = start + (end - start) * i / (dots - 1);
         const float rr = r * 0.98f;
-        g.setColour(Colours::text().withAlpha(0.75f));
+        g.setColour(Colours::text().withAlpha(Colours::dark ? 0.55f : 0.75f));
         g.fillEllipse(c.x + rr * std::sin(a) - 1.3f, c.y - rr * std::cos(a) - 1.3f, 2.6f, 2.6f);
     }
     // value arc
@@ -33,8 +33,9 @@ void MlxdLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, f
     arc.addCentredArc(c.x, c.y, r * 0.84f, r * 0.84f, 0.f, juce::jmin(from, ang), juce::jmax(from, ang), true);
     g.setColour(Colours::accent());
     g.strokePath(arc, juce::PathStrokeType(2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    // knob body
     const float kr = r * 0.68f;
+    if (Colours::dark) { drawMetalKnob(g, c, kr, ang); return; }
+    // knob body
     g.setColour(juce::Colours::black.withAlpha(0.28f));
     g.fillEllipse(c.x - kr + 1.5f, c.y - kr + 3.f, kr * 2.f, kr * 2.f);
     juce::ColourGradient grad(juce::Colour(0xff3a3a3e), c.x - kr * 0.4f, c.y - kr * 0.6f, Colours::knob(), c.x + kr * 0.5f, c.y + kr * 0.8f, true);
@@ -47,6 +48,60 @@ void MlxdLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, f
     ptr.addRoundedRectangle(-1.6f, -kr * 0.95f, 3.2f, kr * 0.5f, 1.2f);
     g.setColour(Colours::accent());
     g.fillPath(ptr, juce::AffineTransform::rotation(ang).translated(c.x, c.y));
+}
+
+// fluted black skirt, brushed-aluminium cap, white dot pointer on the skirt
+void MlxdLook::drawMetalKnob(juce::Graphics& g, juce::Point<float> c, float kr, float ang) {
+    // shadow
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.fillEllipse(c.x - kr * 1.02f + 1.f, c.y - kr * 1.02f + 3.f, kr * 2.04f, kr * 2.04f);
+    // fluted skirt: a scalloped outline (10 flutes) that turns with the value
+    const int flutes = 10;
+    juce::Path skirt;
+    for (int i = 0; i <= 120; i++) {
+        const float a = juce::MathConstants<float>::twoPi * i / 120.f;
+        const float rr = kr * (0.94f + 0.06f * std::cos(a * flutes));
+        const float x = c.x + rr * std::sin(a + ang), y = c.y - rr * std::cos(a + ang);
+        if (i == 0) skirt.startNewSubPath(x, y); else skirt.lineTo(x, y);
+    }
+    skirt.closeSubPath();
+    juce::ColourGradient sg(juce::Colour(0xff3c3c40), c.x - kr * 0.5f, c.y - kr * 0.7f, juce::Colour(0xff060607), c.x + kr * 0.6f, c.y + kr * 0.9f, true);
+    g.setGradientFill(sg);
+    g.fillPath(skirt);
+    g.setColour(juce::Colours::white.withAlpha(0.10f));
+    g.strokePath(skirt, juce::PathStrokeType(0.8f));
+    // inner black ring
+    const float ir = kr * 0.74f;
+    g.setColour(juce::Colour(0xff0b0b0c));
+    g.fillEllipse(c.x - ir, c.y - ir, ir * 2.f, ir * 2.f);
+    // aluminium cap: radial brushed metal, brightness varies with angle (two highlights, like a spun cap)
+    const float cr = kr * 0.64f;
+    const int wedges = 72;
+    for (int i = 0; i < wedges; i++) {
+        const float a0 = juce::MathConstants<float>::twoPi * i / wedges, a1 = juce::MathConstants<float>::twoPi * (i + 1) / wedges;
+        const float am = 0.5f * (a0 + a1);
+        const float sheen = 0.5f + 0.5f * std::cos(2.f * (am - 0.6f));
+        const auto col = juce::Colour::fromFloatRGBA(0.42f + 0.48f * sheen, 0.43f + 0.48f * sheen, 0.45f + 0.47f * sheen, 1.f);
+        juce::Path w;
+        w.startNewSubPath(c);
+        w.lineTo(c.x + cr * std::sin(a0), c.y - cr * std::cos(a0));
+        w.lineTo(c.x + cr * std::sin(a1), c.y - cr * std::cos(a1));
+        w.closeSubPath();
+        g.setColour(col);
+        g.fillPath(w);
+    }
+    // fine concentric brushing
+    for (float rr = cr * 0.15f; rr < cr; rr += cr * 0.09f) {
+        g.setColour(juce::Colours::white.withAlpha(0.05f));
+        g.drawEllipse(c.x - rr, c.y - rr, rr * 2.f, rr * 2.f, 0.6f);
+    }
+    g.setColour(juce::Colours::black.withAlpha(0.5f));
+    g.drawEllipse(c.x - cr, c.y - cr, cr * 2.f, cr * 2.f, 1.f);
+    // white dot on the skirt
+    const float dr = kr * 0.84f, ds = juce::jmax(2.5f, kr * 0.13f);
+    const float dx = c.x + dr * std::sin(ang), dy = c.y - dr * std::cos(ang);
+    g.setColour(juce::Colours::white.withAlpha(0.95f));
+    g.fillEllipse(dx - ds * 0.5f, dy - ds * 0.5f, ds, ds);
 }
 
 // ============================================================================================== knob
@@ -107,14 +162,14 @@ void Switch::paint(juce::Graphics& g) {
     const int n = positions.size();
     auto body = getLocalBounds().toFloat();
     if (title.isNotEmpty()) body.removeFromBottom(18.f);
-    g.setColour(juce::Colour(0x18000000));
+    g.setColour(Colours::well());
     g.fillRoundedRectangle(body.reduced(1.f), 5.f);
     for (int i = 0; i < n; i++) {
         auto r = itemArea(i).reduced(2.f, 1.f);
         const bool sel = i == value;
         auto led = horizontal ? juce::Rectangle<float>(r.getCentreX() - 4.f, r.getY() + 3.f, 8.f, 4.f)
                               : juce::Rectangle<float>(r.getX() + 4.f, r.getCentreY() - 3.f, 6.f, 6.f);
-        g.setColour(sel ? Colours::accent() : juce::Colour(0xff8f897d));
+        g.setColour(sel ? Colours::accent() : (Colours::dark ? juce::Colour(0xff4a4a50) : juce::Colour(0xff8f897d)));
         if (horizontal) g.fillRoundedRectangle(led, 2.f); else g.fillEllipse(led);
         if (sel) { g.setColour(Colours::accent().withAlpha(0.35f)); g.fillEllipse(led.expanded(3.f)); }
         g.setColour(sel ? Colours::text() : Colours::subtext());
@@ -162,6 +217,96 @@ void PanelButton::paint(juce::Graphics& g) {
     }
 }
 
+// ============================================================================================== edit pages
+juce::String ui::editPageTitle(int page) {
+    static const char* t[5] = {"", "MULTI ENGINE", "SEQUENCER / ARP", "PROGRAM", "LFO / EFFECTS"};
+    return page >= 1 && page <= 4 ? t[page] : "";
+}
+
+std::vector<int> ui::editFields(const MlxdProcessor& p, int page) {
+    switch (page) {
+    case 1: {
+        const int t = p.field(MULTI_TYPE);
+        if (t == 0) return {SSHAPE_NOISE, MULTI_OCT, MULTI_ROUTING};
+        if (t == 1) return {SSHAPE_VPM, VPM_P1, VPM_P2, VPM_P3, VPM_P4, VPM_P5, VPM_P6, MULTI_OCT, MULTI_ROUTING};
+        return {SSHAPE_USER, USER_P1, USER_P2, USER_P3, USER_P4, USER_P5, USER_P6, MULTI_OCT, MULTI_ROUTING};
+    }
+    case 2: return {SEQ_LENGTH, SEQ_RESOLUTION, SEQ_SWING, SEQ_GATE, SEQ_BPM, ARP_RATE, ARP_GATE};
+    case 3: return {PROG_LEVEL, PROG_TRANSPOSE, PROG_TUNING, PORTA_MODE, EG_LEGATO, KEY_TRIG, CUTOFF_VEL, AMP_VEL,
+                    BEND_UP, BEND_DOWN, JOY_PLUS_ASSIGN, JOY_PLUS_RANGE, JOY_MINUS_ASSIGN, JOY_MINUS_RANGE, AT_ASSIGN};
+    case 4: return {LFO_KEY_SYNC, LFO_VOICE_SYNC, LFO_TARGET_OSC, MOD_TYPE, MOD_CHORUS, MOD_ENSEMBLE, MOD_PHASER, MOD_FLANGER,
+                    MOD_USER, DLY_TYPE, DLY_DRYWET, REV_TYPE, REV_DRYWET};
+    default: return {};
+    }
+}
+
+static const char* assignName(int v) {
+    static const char* n[29] = {"GATE TIME", "PORTAMENTO", "V.M DEPTH", "VCO1 PITCH", "VCO1 SHAPE", "VCO2 PITCH", "VCO2 SHAPE",
+                                "CROSS MOD", "MULTI SHAPE", "VCO1 LEVEL", "VCO2 LEVEL", "MULTI LEVEL", "CUTOFF", "RESONANCE",
+                                "A.EG ATTACK", "A.EG DECAY", "A.EG SUSTAIN", "A.EG RELEASE", "EG ATTACK", "EG DECAY", "EG INT",
+                                "LFO RATE", "LFO INT", "MOD SPEED", "MOD DEPTH", "REV TIME", "REV DEPTH", "DLY TIME", "DLY DEPTH"};
+    return v >= 0 && v < 29 ? n[v] : "";
+}
+
+juce::String ui::fieldLabel(const MlxdProcessor& p, int f) {
+    if (f >= USER_P1 && f <= USER_P6) {
+        const auto& slot = p.engine.oscSlots[(size_t)p.field(SEL_USER)];
+        const int i = f - USER_P1;
+        if (i < (int)slot.info.params.size()) return juce::String(slot.info.params[(size_t)i].name).toUpperCase();
+    }
+    return juce::String(fields()[f].name).toUpperCase();
+}
+
+juce::String ui::fieldValueText(const MlxdProcessor& p, int f, int v) {
+    auto pct = [](int x, int lo, int hi) { return juce::String(juce::roundToInt(100.0 * (x - lo) / juce::jmax(1, hi - lo))) + "%"; };
+    switch (f) {
+    case SEL_VPM: return vpmName(v);
+    case SEL_NOISE: return noiseName(v);
+    case SEL_USER: { const auto n = p.unitName(logue::Module::Osc, v); return juce::String(v + 1) + " " + (n.isEmpty() ? juce::String("(empty)") : n); }
+    case DLY_TYPE: return v >= 12 ? "USER " + juce::String(v - 11) + " " + p.unitName(logue::Module::DelFx, v - 12) : juce::String(delayName(v));
+    case REV_TYPE: return v >= 10 ? "USER " + juce::String(v - 9) + " " + p.unitName(logue::Module::RevFx, v - 10) : juce::String(reverbName(v));
+    case MOD_TYPE: return modTypeName(v);
+    case MOD_CHORUS: return modSubName(1, v);
+    case MOD_ENSEMBLE: return modSubName(2, v);
+    case MOD_PHASER: return modSubName(3, v);
+    case MOD_FLANGER: return modSubName(4, v);
+    case MOD_USER: { const auto n = p.unitName(logue::Module::ModFx, v); return juce::String(v + 1) + " " + (n.isEmpty() ? juce::String("(empty)") : n); }
+    case SEQ_RESOLUTION: { static const char* r[5] = {"1/16", "1/8", "1/4", "1/2", "1/1"}; return r[juce::jlimit(0, 4, v)]; }
+    case SEQ_SWING: return (v >= 75 ? "+" : "") + juce::String(v - 75) + "%";
+    case SEQ_GATE: case ARP_GATE: return v >= 72 ? juce::String("TIE") : pct(v, 0, 72);
+    case SEQ_BPM: return juce::String(v / 10.0, 1) + " BPM";
+    case ARP_RATE: { static const char* r[11] = {"1/1", "1/2", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64", "1/64T"}; return r[juce::jlimit(0, 10, v)]; }
+    case PROG_TRANSPOSE: return (v >= 13 ? "+" : "") + juce::String(v - 13);
+    case PROG_TUNING: return (v >= 50 ? "+" : "") + juce::String(v - 50) + " cent";
+    case PROG_LEVEL: { const double db = 20.0 * std::log10(juce::jmax(1, v) / 102.0); return (db >= 0 ? "+" : "") + juce::String(db, 1) + " dB"; }
+    case PORTA_MODE: return v ? "ON" : "AUTO";
+    case EG_LEGATO: case KEY_TRIG: case LFO_KEY_SYNC: case LFO_VOICE_SYNC: case MULTI_ROUTING:
+        return f == MULTI_ROUTING ? (v ? "POST VCF" : "PRE VCF") : (v ? "ON" : "OFF");
+    case JOY_PLUS_ASSIGN: case JOY_MINUS_ASSIGN: case AT_ASSIGN: return assignName(v);
+    case JOY_PLUS_RANGE: case JOY_MINUS_RANGE: return (v >= 100 ? "+" : "") + juce::String(v - 100) + "%";
+    case LFO_TARGET_OSC: { static const char* t[4] = {"ALL", "VCO1+VCO2", "VCO2", "MULTI"}; return t[juce::jlimit(0, 3, v)]; }
+    case MULTI_OCT: case VCO1_OCT: case VCO2_OCT: { static const char* o[4] = {"16'", "8'", "4'", "2'"}; return o[juce::jlimit(0, 3, v)]; }
+    case VPM_P1: case VPM_P2: case VPM_P3: case VPM_P4: case VPM_P5: case VPM_P6: return (v >= 100 ? "+" : "") + juce::String(v - 100) + "%";
+    case DLY_DRYWET: case REV_DRYWET: return "DRY " + juce::String(100 - v * 100 / 1024) + " : WET " + juce::String(v * 100 / 1024);
+    case CUTOFF_VEL: case AMP_VEL: return pct(v, 0, 127);
+    case BEND_UP: case BEND_DOWN: return v == 0 ? juce::String("OFF") : juce::String(v) + " semi";
+    default: break;
+    }
+    if (f >= USER_P1 && f <= USER_P6) {
+        const auto& slot = p.engine.oscSlots[(size_t)p.field(SEL_USER)];
+        const int i = f - USER_P1;
+        if (i < (int)slot.info.params.size()) {
+            const auto& d = slot.info.params[(size_t)i];
+            if (d.type == 1) return juce::String(v - 100) + "%";
+            if (d.type == 0) return juce::String(v) + "%";
+            return juce::String(v + (d.min == 1 ? 1 : 0));
+        }
+    }
+    const Field& d = fields()[f];
+    if (d.max == 1023) return pct(v, 0, 1023);
+    return juce::String(v);
+}
+
 // ============================================================================================== display
 void Display::paint(juce::Graphics& g) {
     auto b = getLocalBounds().toFloat();
@@ -180,6 +325,21 @@ void Display::paint(juce::Graphics& g) {
     };
     const int prg = proc.getCurrentProgram();
     line(juce::String(prg + 1).paddedLeft('0', 3) + "  " + proc.programName());
+    if (page > 0) {   // EDIT MODE
+        const auto list = editFields(proc, page);
+        line("EDIT " + juce::String(page) + "/4  " + editPageTitle(page), 0.6f);
+        if (!list.empty()) {
+            const int i = juce::jlimit(0, (int)list.size() - 1, sel);
+            const int f = list[(size_t)i];
+            line(juce::String(i + 1) + " " + fieldLabel(proc, f), 1.f);
+            g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 22.f, juce::Font::bold)));
+            g.setColour(Colours::displayText());
+            g.drawFittedText(fieldValueText(proc, f, proc.field(f)), s.removeFromTop(30.f).toNearestInt(), juce::Justification::centredLeft, 1);
+            g.setFont(mono);
+            line("1-" + juce::String((int)list.size()) + " SELECT  VALUE KNOB EDITS", 0.45f);
+        }
+        return;
+    }
     const int f = proc.touchedField.load();
     if (f >= 0) {
         const int v = proc.field(f);
@@ -189,7 +349,10 @@ void Display::paint(juce::Graphics& g) {
         else if (f == SEL_USER) { const auto n = proc.unitName(logue::Module::Osc, v); vs = juce::String(v + 1) + " " + (n.isEmpty() ? juce::String("(empty)") : n); }
         else if (f == DLY_TYPE) vs = v >= 12 ? "USER " + juce::String(v - 11) + " " + proc.unitName(logue::Module::DelFx, v - 12) : delayName(v);
         else if (f == REV_TYPE) vs = v >= 10 ? "USER " + juce::String(v - 9) + " " + proc.unitName(logue::Module::RevFx, v - 10) : reverbName(v);
-        else if (f == MOD_TYPE) vs = modTypeName(v);
+        else if (f == MOD_TYPE) {
+            const int subF = v == 1 ? MOD_CHORUS : v == 2 ? MOD_ENSEMBLE : v == 3 ? MOD_PHASER : v == 4 ? MOD_FLANGER : MOD_USER;
+            vs = juce::String(modTypeName(v)) + " " + fieldValueText(proc, subF, proc.field(subF));
+        }
         else if (f == MOD_USER) vs = juce::String(v + 1) + " " + proc.unitName(logue::Module::ModFx, v);
         line(juce::String(fields()[f].name).toUpperCase() + "  " + vs, 0.9f);
     } else line("mlxd  ready", 0.6f);
@@ -298,6 +461,14 @@ PresetBrowser::PresetBrowser(MlxdProcessor& p)
 }
 
 PresetBrowser::~PresetBrowser() { alive->store(false); }
+
+void PresetBrowser::applyTheme() {
+    search.setColour(juce::TextEditor::outlineColourId, Colours::frame());
+    search.setTextToShowWhenEmpty("search name, folder or file", Colours::subtext());
+    list.setColour(juce::ListBox::outlineColourId, Colours::frame());
+    list.setColour(juce::ListBox::backgroundColourId, Colours::dark ? juce::Colour(0xff0e0e10) : juce::Colour(0xff1a1a1c));
+    repaint();
+}
 
 juce::File PresetBrowser::folder() const {
     if (proc.presetFolder.isNotEmpty()) return juce::File(proc.presetFolder);
@@ -427,7 +598,7 @@ void PresetBrowser::paint(juce::Graphics& g) {
     auto r = getLocalBounds().toFloat();
     g.setColour(juce::Colours::black.withAlpha(0.15f));
     g.fillRoundedRectangle(r.translated(0.f, 3.f), 10.f);
-    g.setColour(Colours::panel().brighter(0.03f));
+    g.setColour(Colours::dark ? juce::Colour(0xff1d1d21) : Colours::panel().brighter(0.03f));
     g.fillRoundedRectangle(r, 10.f);
     g.setColour(Colours::frame());
     g.drawRoundedRectangle(r.reduced(0.5f), 10.f, 1.4f);
@@ -452,6 +623,8 @@ MlxdEditor::MlxdEditor(MlxdProcessor& p) : AudioProcessorEditor(&p), proc(p) {
     content.titles = sectionTitles;
     content.count = si;
     content.programText = [this] { return proc.programName(); };
+    Colours::dark = proc.darkTheme;
+    browser->applyTheme();
     setResizable(true, true);
     setResizeLimits(kW / 2, kH / 2, kW * 2, kH * 2);
     if (auto* c = getConstrainer()) c->setFixedAspectRatio((double)kW / kH);
@@ -523,10 +696,18 @@ void MlxdEditor::layoutPanel() {
         k.slider.onDragStart = nullptr; k.slider.onDragEnd = nullptr;
         k.slider.setRange(1, 500, 1);
         k.slider.onValueChange = [this, &k] {
+            if (display->page > 0) {   // EDIT MODE: edits the selected parameter
+                const auto list = editFields(proc, display->page);
+                if (list.empty()) return;
+                const int f = list[(size_t)juce::jlimit(0, (int)list.size() - 1, display->sel)];
+                proc.setField(f, (int)k.slider.getValue());
+                return;
+            }
             const int n = proc.getNumPrograms();
             const int idx = juce::jlimit(0, n - 1, (int)k.slider.getValue() - 1);
             if (idx != proc.getCurrentProgram()) proc.setCurrentProgram(idx);
         };
+        valueKnob = &k;
     }
     Section("VOICE MODE", {172, 298, 252, bot - 298});
     KF("DEPTH", VM_DEPTH, 232, 392, 56);
@@ -590,12 +771,32 @@ void MlxdEditor::layoutPanel() {
 
     // 7. EFFECTS
     Section("EFFECTS", {1532, top, 152, bot - top});
-    S("", {"DEL", "REV", "MOD"}, [this] { return fxSelect; }, [this](int v) { fxSelect = v; }, {1548, r1 - 46, 58, 86});
+    S("", {"DEL", "REV", "MOD"}, [this] { return fxSelect; }, [this](int v) {
+        fxSelect = v;
+        proc.touchedField = v == 0 ? DLY_TYPE : v == 1 ? REV_TYPE : MOD_TYPE;   // show the selected effect's type
+    }, {1548, r1 - 46, 58, 86});
     S("", {"OFF", "ON"},
       [this] { const int f = fxSelect == 0 ? DLY_ON : fxSelect == 1 ? REV_ON : MOD_ON; return proc.field(f); },
       [this](int v) { const int f = fxSelect == 0 ? DLY_ON : fxSelect == 1 ? REV_ON : MOD_ON; proc.setField(f, v); }, {1612, r1 - 30, 60, 60});
     B("SELECT", [this] {
-        if (fxSelect == 0) proc.setField(DLY_TYPE, (proc.field(DLY_TYPE) + 1) % 20);
+        // SELECT steps the type of the effect chosen with DEL / REV / MOD (SHIFT + SELECT steps back),
+        // and switches that effect on so the change can be heard
+        const int onF = fxSelect == 0 ? DLY_ON : fxSelect == 1 ? REV_ON : MOD_ON;
+        if (!proc.field(onF)) proc.setField(onF, 1);
+        const int dir = shift ? -1 : 1;
+        if (fxSelect == 0) proc.setField(DLY_TYPE, (proc.field(DLY_TYPE) + dir + 20) % 20);
+        else if (fxSelect == 1) proc.setField(REV_TYPE, (proc.field(REV_TYPE) + dir + 18) % 18);
+        else if (dir < 0) {
+            const int t = proc.field(MOD_TYPE);
+            const int subF = t == 1 ? MOD_CHORUS : t == 2 ? MOD_ENSEMBLE : t == 3 ? MOD_PHASER : t == 4 ? MOD_FLANGER : MOD_USER;
+            const int s0 = proc.field(subF) - 1;
+            if (s0 < 0) {
+                const int nt = (t + 3) % 5 + 1;
+                const int nf = nt == 1 ? MOD_CHORUS : nt == 2 ? MOD_ENSEMBLE : nt == 3 ? MOD_PHASER : nt == 4 ? MOD_FLANGER : MOD_USER;
+                const int ncount = nt == 1 ? 8 : nt == 2 ? 3 : nt == 5 ? 16 : 8;
+                proc.setField(MOD_TYPE, nt); proc.setField(nf, ncount - 1);
+            } else proc.setField(subF, s0);
+        }
         else if (fxSelect == 1) proc.setField(REV_TYPE, (proc.field(REV_TYPE) + 1) % 18);
         else {   // MOD: step sub-types, then the next type
             const int t = proc.field(MOD_TYPE);
@@ -605,7 +806,17 @@ void MlxdEditor::layoutPanel() {
             if (s >= count) { proc.setField(subF, 0); proc.setField(MOD_TYPE, t % 5 + 1); }
             else proc.setField(subF, s);
         }
-    }, nullptr, {1612, r1 + 34, 60, 30});
+        if (shift) shift = false;
+        proc.touchedField = fxSelect == 0 ? DLY_TYPE : fxSelect == 1 ? REV_TYPE : MOD_TYPE;
+    }, nullptr, {1600, r1 + 34, 84, 44});
+    buttons.back()->subFn = [this] {
+        if (fxSelect == 0) return fieldValueText(proc, DLY_TYPE, proc.field(DLY_TYPE)).toUpperCase();
+        if (fxSelect == 1) return fieldValueText(proc, REV_TYPE, proc.field(REV_TYPE)).toUpperCase();
+        const int t = proc.field(MOD_TYPE);
+        if (t == 5) return "USER " + juce::String(proc.field(MOD_USER) + 1);
+        const int subF = t == 1 ? MOD_CHORUS : t == 2 ? MOD_ENSEMBLE : t == 3 ? MOD_PHASER : MOD_FLANGER;
+        return (juce::String(modTypeName(t)).substring(0, 3) + " " + modSubName(t, proc.field(subF))).toUpperCase();
+    };
     K("TIME", [this] { return fxSelect == 0 ? DLY_TIME : fxSelect == 1 ? REV_TIME : MOD_TIME; }, 1608, r2, 60);
     K("DEPTH", [this] { return fxSelect == 0 ? DLY_DEPTH : fxSelect == 1 ? REV_DEPTH : MOD_DEPTH; }, 1608, r3, 60);
 
@@ -616,9 +827,12 @@ void MlxdEditor::layoutPanel() {
     joystick->setBounds(28, 488, 120, 114);
     content.addAndMakeVisible(*joystick);
     Section("", {172, 482, 252, 126});
-    B("EDIT MODE", [this] { display->page = (display->page + 1) % 4; }, [this] { return display->page != 0; }, {182, by, 56, bh});
-    B("WRITE", [this] { saveDialog(); }, nullptr, {242, by, 56, bh});
-    B("EXIT", [this] { display->page = 0; proc.touchedField = -1; }, nullptr, {302, by, 56, bh});
+    B("EDIT MODE", [this] { editButton(shift); }, [this] { return display->page != 0; }, {182, by, 56, bh});
+    B("WRITE", [this] {
+        if (shift) { proc.storeToLibrary(); shift = false; proc.touchedField = -1; flash = "STORED IN SLOT " + juce::String(proc.getCurrentProgram() + 1); flashTicks = 60; }
+        else saveDialog();
+    }, nullptr, {242, by, 56, bh});
+    B("EXIT", [this] { display->page = 0; display->sel = 0; shift = false; proc.touchedField = -1; }, nullptr, {302, by, 56, bh});
     B("SHIFT", [this] { shift = !shift; }, [this] { return shift; }, {362, by, 56, bh});
     Section("", {436, 482, 344, 126});
     B("MOTION MODE", [] {}, nullptr, {448, by, 76, bh});
@@ -631,8 +845,12 @@ void MlxdEditor::layoutPanel() {
     }, nullptr, {694, by, 76, bh});
     Section("", {792, 482, 892, 126});
     for (int i = 0; i < 16; i++) {
-        auto b = std::make_unique<PanelButton>(juce::String(i + 1), [this, i] { proc.toggleStep(i); },
+        auto b = std::make_unique<PanelButton>(juce::String(i + 1), [this, i] {
+                                                   if (display->page > 0) { if (i < (int)editFields(proc, display->page).size()) display->sel = i; return; }
+                                                   proc.toggleStep(i);
+                                               },
                                                [this, i] {
+                                                   if (display->page > 0) return i == display->sel;
                                                    // the playing / recording step blinks; steps with notes stay lit
                                                    if (proc.sequencerStep() == i) return (juce::Time::getMillisecondCounter() / 120) % 2 == 0;
                                                    return proc.stepOn(i) && proc.stepHasNotes(i);
@@ -649,6 +867,12 @@ void MlxdEditor::layoutPanel() {
         content.addAndMakeVisible(*b);
         buttons.push_back(std::move(b));
     };
+    {
+        auto b = std::make_unique<PanelButton>("DARK", [this] { setTheme(!Colours::dark); }, [] { return Colours::dark; });
+        b->setBounds(778, 620, 62, 44);
+        content.addAndMakeVisible(*b);
+        buttons.push_back(std::move(b));
+    }
     bar("<", [this] { proc.setCurrentProgram(juce::jmax(0, proc.getCurrentProgram() - 1)); }, {1012, 620, 44, 44});
     bar(">", [this] { proc.setCurrentProgram(juce::jmin(proc.getNumPrograms() - 1, proc.getCurrentProgram() + 1)); }, {1306, 620, 44, 44});
     bar("BROWSE", [this] { if (browser->isVisible()) browser->setVisible(false); else browser->open(); }, {1360, 620, 72, 44});
@@ -657,19 +881,32 @@ void MlxdEditor::layoutPanel() {
     bar("INIT", [this] { proc.initProgram(); }, {1564, 620, 54, 44});
     bar("UNITS", [this] { unitsMenu(); }, {1622, 620, 62, 44});
 
-    keys = std::make_unique<juce::MidiKeyboardComponent>(proc.keyboard, juce::MidiKeyboardComponent::horizontalKeyboard);
-    keys->setAvailableRange(41, 77);   // 37 keys
-    keys->setOctaveForMiddleC(4);
-    keys->setColour(juce::MidiKeyboardComponent::keyDownOverlayColourId, Colours::accent().withAlpha(0.6f));
-    keys->setColour(juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, Colours::accent().withAlpha(0.25f));
-    keys->setBounds(16, 680, kW - 32, 186);
-    keys->setKeyWidth((float)(kW - 32) / 22.0f);
-    content.addAndMakeVisible(*keys);
+
 
     browser = std::make_unique<PresetBrowser>(proc);
     browser->setBounds(16, 18, kW - 32, 590);
     browser->onError = [this](const juce::String& e) { showError(e); };
     content.addChildComponent(*browser);
+}
+
+void MlxdEditor::setTheme(bool dark) {
+    Colours::dark = dark;
+    proc.darkTheme = dark;
+    MlxdProcessor::settings().setValue("dark", dark);
+    MlxdProcessor::settings().saveIfNeeded();
+    if (browser) browser->applyTheme();
+    repaint();
+    content.repaint();
+}
+
+void MlxdEditor::editButton(bool backwards) {
+    // EDIT MODE steps through the pages (SHIFT + EDIT MODE goes back); past the last page it leaves edit mode
+    int p = display->page + (backwards ? -1 : 1);
+    if (p > 4) p = 0;
+    if (p < 0) p = 4;
+    display->page = p;
+    display->sel = 0;
+    shift = false;
 }
 
 void MlxdEditor::paint(juce::Graphics& g) {
@@ -685,20 +922,51 @@ void MlxdEditor::resized() {
 
 void PanelSurface::paint(juce::Graphics& g) {
     const auto all = getLocalBounds().toFloat();
-    // light panel with a fine horizontal grain
     g.setColour(Colours::panel());
     g.fillRect(all);
     juce::Random rnd(7);
-    for (int y = 0; y < getHeight(); y += 2) {
-        g.setColour(juce::Colours::white.withAlpha(0.025f + 0.03f * rnd.nextFloat()));
-        g.drawHorizontalLine(y, 0.f, (float)getWidth());
+    if (Colours::dark) {
+        // dark charcoal brushed metal: fine horizontal streaks of varying brightness, speckle, and a soft sheen
+        if (metal.isNull() || metal.getWidth() != getWidth() || metal.getHeight() != getHeight()) {
+            metal = juce::Image(juce::Image::RGB, getWidth(), getHeight(), true);
+            juce::Image::BitmapData bd(metal, juce::Image::BitmapData::writeOnly);
+            juce::Random r(11);
+            std::vector<float> row((size_t)getWidth());
+            for (int y = 0; y < getHeight(); y++) {
+                // a streak: a smoothed random line, re-seeded per row so rows differ
+                float v = r.nextFloat(), acc = v;
+                for (int x = 0; x < getWidth(); x++) { v = 0.92f * v + 0.08f * r.nextFloat(); acc = v; row[(size_t)x] = acc; }
+                const float rowShade = 0.85f + 0.3f * r.nextFloat();
+                for (int x = 0; x < getWidth(); x++) {
+                    const float sheen = 0.9f + 0.18f * std::exp(-std::pow((x - getWidth() * 0.35f) / (getWidth() * 0.45f), 2.f));
+                    const float n = (row[(size_t)x] - 0.5f) * 0.25f + (r.nextFloat() - 0.5f) * 0.08f;
+                    const float base = 0.085f * rowShade * sheen * (1.f + n);
+                    const uint8_t c = (uint8_t)juce::jlimit(0, 255, (int)(base * 255.f));
+                    bd.setPixelColour(x, y, juce::Colour(c, c, (uint8_t)juce::jmin(255, c + 2)));
+                }
+            }
+        }
+        g.drawImageAt(metal, 0, 0);
+    } else {
+        // light panel with a fine horizontal grain
+        for (int y = 0; y < getHeight(); y += 2) {
+            g.setColour(juce::Colours::white.withAlpha(0.025f + 0.03f * rnd.nextFloat()));
+            g.drawHorizontalLine(y, 0.f, (float)getWidth());
+        }
     }
     for (int i = 0; i < count; i++) {
         const auto r = sections[i].toFloat();
-        g.setColour(juce::Colours::black.withAlpha(0.06f));
+        g.setColour(juce::Colours::black.withAlpha(Colours::dark ? 0.35f : 0.06f));
         g.fillRoundedRectangle(r.translated(0.f, 2.f), 8.f);
-        g.setColour(Colours::panel().brighter(0.04f));
-        g.fillRoundedRectangle(r, 8.f);
+        if (Colours::dark) {   // recessed sections: slightly darker, with a light lower edge
+            g.setColour(juce::Colours::black.withAlpha(0.28f));
+            g.fillRoundedRectangle(r, 8.f);
+            g.setColour(juce::Colours::white.withAlpha(0.06f));
+            g.drawRoundedRectangle(r.translated(0.f, 1.f).reduced(0.5f), 8.f, 1.f);
+        } else {
+            g.setColour(Colours::panel().brighter(0.04f));
+            g.fillRoundedRectangle(r, 8.f);
+        }
         g.setColour(Colours::frame());
         g.drawRoundedRectangle(r.reduced(0.5f), 8.f, 1.2f);
         if (titles[i].isNotEmpty()) {
@@ -723,7 +991,7 @@ void PanelSurface::paint(juce::Graphics& g) {
     g.drawText("RUNS .MNLGXDUNIT ADD-ONS", juce::Rectangle<float>(456.f, by + 30.f, 300.f, 18.f), juce::Justification::centredLeft);
     // [byte] badge
     const juce::Rectangle<float> badge(850.f, by + 4.f, 150.f, 50.f);
-    g.setColour(Colours::button());
+    g.setColour(Colours::dark ? juce::Colour(0xff0a0a0b) : Colours::button());
     g.fillRoundedRectangle(badge, 6.f);
     g.setColour(juce::Colours::white.withAlpha(0.9f));
     g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 26.f, juce::Font::plain)));
@@ -745,7 +1013,23 @@ void MlxdEditor::timerCallback() {
     if (display) display->repaint();
     if (errorTicks > 0 && --errorTicks == 0) { error.clear(); repaint(); }
     // the PROGRAM/VALUE knob follows the current program
-    for (auto& k : knobs) if (k->slider.getMaximum() == 500 && !k->slider.isMouseButtonDown()) k->slider.setValue(proc.getCurrentProgram() + 1, juce::dontSendNotification);
+    if (valueKnob && !valueKnob->slider.isMouseButtonDown()) {
+        if (display->page > 0) {
+            const auto list = editFields(proc, display->page);
+            if (!list.empty()) {
+                const int f = list[(size_t)juce::jlimit(0, (int)list.size() - 1, display->sel)];
+                const Field& d = fields()[f];
+                if (valueKnob->slider.getMinimum() != d.min || valueKnob->slider.getMaximum() != d.max) valueKnob->slider.setRange(d.min, d.max, 1);
+                valueKnob->slider.setValue(proc.field(f), juce::dontSendNotification);
+            }
+        } else {
+            if (valueKnob->slider.getMinimum() != 1 || valueKnob->slider.getMaximum() != 500) valueKnob->slider.setRange(1, 500, 1);
+            valueKnob->slider.setValue(proc.getCurrentProgram() + 1, juce::dontSendNotification);
+        }
+    }
+    if (flashTicks > 0 && --flashTicks == 0) flash.clear();
+    proc.flash = flash;
+    if (Colours::dark != proc.darkTheme) setTheme(proc.darkTheme);   // state restored by the host
     const auto name = proc.programName();
     if (name != lastName) { lastName = name; content.repaint(1062, 614, 240, 60); }
 }

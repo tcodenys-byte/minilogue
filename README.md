@@ -30,7 +30,8 @@ and download **mlxd-windows-x64**. It contains `mlxd.vst3` (copy the whole folde
   specific slot or clear one. A program that uses USER oscillator 3 plays whatever unit is in slot 3.
 - **MULTI ENGINE:** the switch picks NOISE / VPM / USR, TYPE picks the noise type, VPM type or user slot, SHAPE
   is the shape. Turn **SHIFT** on to make the SHAPE knob edit SHIFT SHAPE.
-- **EFFECTS:** DEL / REV / MOD selects which effect the ON/OFF, SELECT (type), TIME and DEPTH controls edit.
+- **EFFECTS:** DEL / REV / MOD selects which effect the ON/OFF, SELECT, TIME and DEPTH controls edit. SELECT
+  steps that effect's type (shown under the button) and switches the effect on.
 - **Sequencer:** PLAY runs the program's 16-step sequence (following the host transport when it is playing),
   REC records step by step or in real time, REST enters rests. See the
   [sequencer tutorial](docs/SEQUENCER-TUTORIAL.md).
@@ -38,6 +39,10 @@ and download **mlxd-windows-x64**. It contains `mlxd.vst3` (copy the whole folde
   searchable. Click to load, double-click to load and close; FOLDER picks another folder.
 - **Joystick:** left/right bends pitch; up/down drives the program's joystick assignments. MIDI pitch bend,
   mod wheel (CC1, joystick up), CC2 (joystick down) and aftertouch work too.
+- **EDIT MODE / WRITE / EXIT / SHIFT:** the settings without knobs (VPM and user-unit parameters, sequencer
+  length / resolution / swing / gate, arp rate, bend and joystick assignments, effect dry/wet, and more), saving,
+  and second functions. See the [edit tutorial](docs/EDIT-TUTORIAL.md).
+- **DARK** switches to the dark charcoal metal panel with aluminium-cap knobs (remembered).
 - **WRITE / SAVE** saves the current program as `.mnlgxdprog`. The plugin's saved state keeps the program, the
   loaded library and all loaded units.
 

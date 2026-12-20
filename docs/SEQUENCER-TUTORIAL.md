@@ -16,7 +16,8 @@ in programs you load (for example from the preset browser) come with them.
 | **TEMPO** (left) | Sequence tempo when the host is stopped or in the standalone app. |
 | **Display** | Shows `PLAY`, `STEP REC` or `REC (REAL TIME)` and the current step, for example `STEP 3/8`. |
 
-Notes come from MIDI (your keyboard or DAW track) or the on-screen keyboard.
+Notes come from MIDI: your keyboard controller, or a MIDI track in your DAW. In the standalone app, choose your
+MIDI input under Options.
 
 ## 1. Play a program's sequence
 
@@ -92,11 +93,19 @@ out. Click again to switch it back on. This works while playing, which is handy 
 Press **SAVE** (or **WRITE**) to save the program, sequence included, as `.mnlgxdprog`. Your DAW project also
 remembers the current program and its sequence.
 
+## Step length, resolution, swing and gate
+
+These are on **EDIT MODE** page 2 (SEQUENCER / ARP); see [EDIT-TUTORIAL.md](EDIT-TUTORIAL.md). Press EDIT MODE
+twice, pick a setting with buttons 1–7, and turn PROGRAM / VALUE:
+
+- **Step length:** the number of steps (1–16) before the sequence loops.
+- **Step resolution:** 1/16, 1/8, 1/4, 1/2 or 1/1 per step.
+- **Swing:** delays (+) or advances (−) every second step.
+- **Default gate time:** the length given to newly recorded notes.
+
 ## What isn't there yet
 
 - **MOTION MODE** does nothing yet. Motion sequences in loaded programs play back, but you can't record new knob
   motion.
-- Swing and per-step gate length aren't applied, and gate time and step resolution can't be edited from the
-  panel yet. Programs keep whatever values they were saved with.
 - mlxd has 4 voices. A step chord with more than 4 notes, or long notes overlapping the next step, takes voices
   from each other.

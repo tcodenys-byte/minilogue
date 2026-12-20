@@ -28,6 +28,7 @@ MlxdProcessor::MlxdProcessor()
       params(*this, nullptr, "mlxd", layout()) {
     for (int f = 0; f < kNumFields; f++) if (isHostParam(f)) params.addParameterListener(fields()[f].id, this);
     library.push_back(engine.prog);
+    darkTheme = settings().getBoolValue("dark", false);
 }
 
 MlxdProcessor::~MlxdProcessor() {
@@ -92,6 +93,26 @@ void MlxdProcessor::setCurrentProgram(int index) {
     if (index < 0 || index >= (int)library.size()) return;
     currentProgram = index;
     applyProgram(library[(size_t)index]);
+}
+
+juce::PropertiesFile& MlxdProcessor::settings() {
+    static juce::PropertiesFile file([] {
+        juce::PropertiesFile::Options o;
+        o.applicationName = "mlxd";
+        o.filenameSuffix = ".settings";
+        o.folderName = "byte/mlxd";
+        o.osxLibrarySubFolder = "Application Support";
+        return o;
+    }());
+    return file;
+}
+
+void MlxdProcessor::storeToLibrary() {
+    Program p;
+    { const std::lock_guard<std::mutex> g(engine.lock); p = engine.prog; }
+    if (library.empty()) library.push_back(p);
+    else library[(size_t)juce::jlimit(0, (int)library.size() - 1, currentProgram)] = p;
+    updateHostDisplay(ChangeDetails().withProgramChanged(true));
 }
 
 void MlxdProcessor::initProgram() {
@@ -310,6 +331,7 @@ void MlxdProcessor::getStateInformation(juce::MemoryBlock& destData) {
     t.setProperty("library", juce::Base64::toBase64(libs.getData(), libs.getDataSize()), nullptr);
     t.setProperty("current", currentProgram, nullptr);
     t.setProperty("presetFolder", presetFolder, nullptr);
+    t.setProperty("dark", darkTheme, nullptr);
     juce::MemoryOutputStream s(destData, false);
     t.writeToStream(s);
 }
@@ -328,6 +350,7 @@ void MlxdProcessor::setStateInformation(const void* data, int sizeInBytes) {
     }
     currentProgram = juce::jlimit(0, (int)library.size() - 1, (int)t["current"]);
     presetFolder = t["presetFolder"].toString();
+    if (t.hasProperty("dark")) darkTheme = (bool)t["dark"];
     {
         const std::lock_guard<std::mutex> g(engine.lock);
         for (auto& s : engine.oscSlots) s = {};
