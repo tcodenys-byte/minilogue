@@ -115,6 +115,14 @@ void MlxdProcessor::storeToLibrary() {
     updateHostDisplay(ChangeDetails().withProgramChanged(true));
 }
 
+void MlxdProcessor::setLibrary(std::vector<Program> progs, int index) {
+    if (progs.empty()) return;
+    library = std::move(progs);
+    currentProgram = juce::jlimit(0, (int)library.size() - 1, index);
+    applyProgram(library[(size_t)currentProgram]);
+    updateHostDisplay(ChangeDetails().withProgramChanged(true));
+}
+
 void MlxdProcessor::initProgram() {
     applyProgram(Program());   // Program() is the init program: saw VCO 1, filter open, poly, effects off
     touchedField.store(-1);

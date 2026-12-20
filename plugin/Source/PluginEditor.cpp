@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <map>
 
 using namespace mlxd;
 using namespace ui;
@@ -425,6 +426,41 @@ static bool isProgramFile(const juce::File& f) {
     return f.hasFileExtension(".mnlgxdprog") || f.hasFileExtension(".mnlgxdlib") || f.hasFileExtension(".mnlgxdpreset");
 }
 
+namespace {
+struct FolderItem : juce::TreeViewItem {
+    FolderItem(PresetBrowser& b, juce::String n, juce::String r) : browser(b), name(std::move(n)), rel(std::move(r)) {}
+    PresetBrowser& browser;
+    juce::String name, rel;
+    int count = 0;   // programs in this folder and below
+    bool mightContainSubItems() override { return getNumSubItems() > 0; }
+    int getItemHeight() const override { return 24; }
+    void paintItem(juce::Graphics& g, int w, int h) override {
+        if (isSelected()) { g.setColour(Colours::accent().withAlpha(0.85f)); g.fillRoundedRectangle(0.f, 1.f, (float)w - 2.f, (float)h - 2.f, 3.f); }
+        // folder glyph
+        const auto ic = juce::Rectangle<float>(4.f, h * 0.5f - 6.f, 15.f, 11.f);
+        g.setColour(isSelected() ? juce::Colours::black.withAlpha(0.7f) : Colours::displayText().withAlpha(0.75f));
+        g.fillRoundedRectangle(ic.withWidth(7.f).translated(0.f, -2.f), 1.5f);
+        g.fillRoundedRectangle(ic, 2.f);
+        g.setColour(isSelected() ? juce::Colours::black : juce::Colours::white.withAlpha(0.88f));
+        g.setFont(juce::Font(juce::FontOptions(14.f, rel.isEmpty() ? juce::Font::bold : juce::Font::plain)));
+        g.drawText(name, 26, 0, w - 70, h, juce::Justification::centredLeft);
+        g.setColour(isSelected() ? juce::Colours::black.withAlpha(0.7f) : juce::Colours::white.withAlpha(0.4f));
+        g.setFont(juce::Font(juce::FontOptions(12.f)));
+        g.drawText(juce::String(count), w - 44, 0, 38, h, juce::Justification::centredRight);
+    }
+    void paintOpenCloseButton(juce::Graphics& g, const juce::Rectangle<float>& area, juce::Colour, bool) override {
+        juce::Path p;
+        const auto c = area.getCentre();
+        if (isOpen()) p.addTriangle(c.x - 4.f, c.y - 2.f, c.x + 4.f, c.y - 2.f, c.x, c.y + 3.f);
+        else p.addTriangle(c.x - 2.f, c.y - 4.f, c.x - 2.f, c.y + 4.f, c.x + 3.f, c.y);
+        g.setColour(juce::Colours::white.withAlpha(0.6f));
+        g.fillPath(p);
+    }
+    void itemSelectionChanged(bool now) override { if (now) browser.setFolder(rel); }
+    juce::String getUniqueName() const override { return rel.isEmpty() ? juce::String("<root>") : rel; }
+};
+}
+
 PresetBrowser::PresetBrowser(MlxdProcessor& p)
     : proc(p),
       folderBtn("FOLDER", nullptr), rescanBtn("RESCAN", nullptr), closeBtn("CLOSE", nullptr) {
@@ -452,6 +488,12 @@ PresetBrowser::PresetBrowser(MlxdProcessor& p)
     addAndMakeVisible(folderBtn);
     addAndMakeVisible(rescanBtn);
     addAndMakeVisible(closeBtn);
+    tree.setColour(juce::TreeView::backgroundColourId, juce::Colour(0xff1a1a1c));
+    tree.setColour(juce::TreeView::linesColourId, juce::Colours::white.withAlpha(0.15f));
+    tree.setDefaultOpenness(true);
+    tree.setIndentSize(16);
+    tree.setRootItemVisible(true);
+    addAndMakeVisible(tree);
     list.setModel(this);
     list.setRowHeight(26);
     list.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff1a1a1c));
@@ -460,13 +502,14 @@ PresetBrowser::PresetBrowser(MlxdProcessor& p)
     addAndMakeVisible(list);
 }
 
-PresetBrowser::~PresetBrowser() { alive->store(false); }
+PresetBrowser::~PresetBrowser() { alive->store(false); tree.setRootItem(nullptr); }
 
 void PresetBrowser::applyTheme() {
     search.setColour(juce::TextEditor::outlineColourId, Colours::frame());
     search.setTextToShowWhenEmpty("search name, folder or file", Colours::subtext());
     list.setColour(juce::ListBox::outlineColourId, Colours::frame());
     list.setColour(juce::ListBox::backgroundColourId, Colours::dark ? juce::Colour(0xff0e0e10) : juce::Colour(0xff1a1a1c));
+    tree.setColour(juce::TreeView::backgroundColourId, Colours::dark ? juce::Colour(0xff0e0e10) : juce::Colour(0xff1a1a1c));
     repaint();
 }
 
@@ -497,9 +540,11 @@ void PresetBrowser::scan() {
     juce::Component::SafePointer<PresetBrowser> safe(this);
     std::thread([dir, flag, safe] {
         std::vector<Entry> found;
-        for (const auto& it : juce::RangedDirectoryIterator(dir, true, "*", juce::File::findFiles)) {
+        juce::StringArray dirs;
+        for (const auto& it : juce::RangedDirectoryIterator(dir, true, "*", juce::File::findFilesAndDirectories)) {
             if (!flag->load()) return;
             const auto f = it.getFile();
+            if (it.isDirectory()) { if (!f.getFileName().startsWith(".")) dirs.add(f.getRelativePathFrom(dir).replaceCharacter('\\', '/')); continue; }
             if (!isProgramFile(f)) continue;
             juce::ZipFile zip(f);
             std::vector<std::pair<juce::String, int>> progs;
@@ -510,23 +555,27 @@ void PresetBrowser::scan() {
             for (int k = 0; k < (int)progs.size(); k++) {
                 std::unique_ptr<juce::InputStream> s(zip.createStreamForEntry(progs[(size_t)k].second));
                 if (!s) continue;
-                char hdr[16] = {};
-                if (s->read(hdr, 16) < 16 || std::memcmp(hdr, "PROG", 4) != 0) continue;
-                juce::String name = juce::String::fromUTF8(hdr + 4, (int)strnlen(hdr + 4, 12)).trim();
-                if (name.isEmpty()) name = f.getFileNameWithoutExtension();
+                juce::MemoryBlock mb;
+                s->readIntoMemoryBlock(mb);
                 Entry e;
+                std::string err;
+                if (!e.prog.fromBytes((const uint8_t*)mb.getData(), mb.getSize(), err)) continue;
+                juce::String name(e.prog.name());
+                if (name.isEmpty()) name = f.getFileNameWithoutExtension();
                 e.file = f; e.index = k; e.count = (int)progs.size(); e.name = name;
-                e.where = (where == "." ? juce::String() : where + "/") + f.getFileName();
-                found.push_back(e);
+                e.folder = where == "." ? juce::String() : where.replaceCharacter('\\', '/');
+                e.where = (e.folder.isEmpty() ? juce::String() : e.folder + "/") + f.getFileName();
+                found.push_back(std::move(e));
             }
         }
         std::sort(found.begin(), found.end(), [](const Entry& a, const Entry& b) {
             const int c = a.where.compareNatural(b.where);
             return c != 0 ? c < 0 : a.index < b.index;
         });
-        juce::MessageManager::callAsync([safe, found = std::move(found), dir]() mutable {
+        juce::MessageManager::callAsync([safe, found = std::move(found), dirs, dir]() mutable {
             if (!safe) return;
             safe->all = std::move(found);
+            safe->buildTree(dirs);
             safe->scanning = false;
             safe->status = juce::String((int)safe->all.size()) + " programs in " + dir.getFullPathName();
             safe->filter();
@@ -535,10 +584,54 @@ void PresetBrowser::scan() {
     }).detach();
 }
 
+void PresetBrowser::buildTree(const juce::StringArray& dirsIn) {
+    juce::StringArray dirs(dirsIn);
+    for (const auto& e : all) if (e.folder.isNotEmpty()) dirs.addIfNotAlreadyThere(e.folder);
+    dirs.sortNatural();
+    auto root = std::make_unique<FolderItem>(*this, folder().getFileName(), juce::String());
+    std::map<juce::String, FolderItem*> byPath;
+    byPath[""] = root.get();
+    std::function<FolderItem*(const juce::String&)> get = [&](const juce::String& rel) -> FolderItem* {
+        if (auto it = byPath.find(rel); it != byPath.end()) return it->second;
+        const int slash = rel.lastIndexOfChar('/');
+        FolderItem* parent = get(slash < 0 ? juce::String() : rel.substring(0, slash));
+        auto* item = new FolderItem(*this, slash < 0 ? rel : rel.substring(slash + 1), rel);
+        parent->addSubItem(item);
+        byPath[rel] = item;
+        return item;
+    };
+    for (const auto& d : dirs) get(d);
+    for (const auto& e : all) {   // counts include sub-folders
+        juce::String rel = e.folder;
+        for (;;) {
+            if (auto it = byPath.find(rel); it != byPath.end()) it->second->count++;
+            if (rel.isEmpty()) break;
+            const int slash = rel.lastIndexOfChar('/');
+            rel = slash < 0 ? juce::String() : rel.substring(0, slash);
+        }
+    }
+    auto openness = tree.getOpennessState(true);
+    tree.setRootItem(nullptr);
+    treeRoot = std::move(root);
+    tree.setRootItem(treeRoot.get());
+    if (openness) tree.restoreOpennessState(*openness, true);
+    treeRoot->setOpen(true);
+    FolderItem* sel = byPath.count(folderSel) ? byPath[folderSel] : byPath[""];
+    if (sel != byPath[folderSel]) folderSel = {};
+    sel->setSelected(true, true, juce::dontSendNotification);
+}
+
+void PresetBrowser::setFolder(const juce::String& rel) {
+    if (rel == folderSel && !shown.empty()) return;
+    folderSel = rel;
+    filter();
+}
+
 void PresetBrowser::filter() {
     const auto words = juce::StringArray::fromTokens(search.getText().toLowerCase(), " ", "");
     shown.clear();
     for (const auto& e : all) {
+        if (folderSel.isNotEmpty() && e.folder != folderSel && !e.folder.startsWith(folderSel + "/")) continue;
         const auto hay = (e.name + " " + e.where).toLowerCase();
         bool ok = true;
         for (const auto& w : words) if (w.isNotEmpty() && !hay.contains(w)) { ok = false; break; }
@@ -551,10 +644,16 @@ void PresetBrowser::filter() {
 
 void PresetBrowser::load(int row) {
     if (row < 0 || row >= (int)shown.size()) return;
-    const auto& e = shown[(size_t)row];
-    const auto err = proc.loadFile(e.file);
-    if (err.isNotEmpty()) { if (onError) onError(e.file.getFileName() + ": " + err); return; }
-    if (e.index > 0) proc.setCurrentProgram(e.index);
+    // the browser's current list (folder + search) becomes the program list, so < > and the host's program
+    // list step through it in the same order
+    juce::String key = folderSel + "|" + search.getText() + "|" + juce::String((int)shown.size());
+    if (key != libraryKey || proc.getNumPrograms() != (int)shown.size()) {
+        std::vector<mlxd::Program> progs;
+        progs.reserve(shown.size());
+        for (const auto& e : shown) progs.push_back(e.prog);
+        proc.setLibrary(std::move(progs), row);
+        libraryKey = key;
+    } else proc.setCurrentProgram(row);
     loadedRow = row;
     list.repaint();
 }
@@ -566,11 +665,11 @@ void PresetBrowser::paintListBoxItem(int row, juce::Graphics& g, int w, int h, b
     else if (row % 2) { g.setColour(juce::Colours::white.withAlpha(0.03f)); g.fillRect(0, 0, w, h); }
     g.setColour(selected ? juce::Colours::black : (row == loadedRow ? Colours::accent() : Colours::displayText()));
     g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 15.f, juce::Font::bold)));
-    g.drawText(e.name, 14, 0, 300, h, juce::Justification::centredLeft);
+    g.drawText(e.name, 14, 0, 260, h, juce::Justification::centredLeft);
     g.setColour(selected ? juce::Colours::black.withAlpha(0.75f) : juce::Colours::white.withAlpha(0.5f));
     g.setFont(juce::Font(juce::FontOptions(13.f)));
     const juce::String where = e.where + (e.count > 1 ? "  #" + juce::String(e.index + 1) : juce::String());
-    g.drawText(where, 330, 0, w - 344, h, juce::Justification::centredLeft);
+    g.drawText(where, 286, 0, w - 300, h, juce::Justification::centredLeft);
 }
 
 void PresetBrowser::listBoxItemClicked(int row, const juce::MouseEvent&) { load(row); }
@@ -591,6 +690,8 @@ void PresetBrowser::resized() {
     search.setBounds(top.reduced(0, 4));
     b.removeFromTop(8);
     b.removeFromBottom(24);
+    tree.setBounds(b.removeFromLeft(280));
+    b.removeFromLeft(10);
     list.setBounds(b);
 }
 
@@ -821,12 +922,13 @@ void MlxdEditor::layoutPanel() {
     K("DEPTH", [this] { return fxSelect == 0 ? DLY_DEPTH : fxSelect == 1 ? REV_DEPTH : MOD_DEPTH; }, 1608, r3, 60);
 
     // lower strip: joystick, edit, sequencer, steps
+    // two rows: buttons (edit, sequencer, steps 1-16), then branding and the program bar; the joystick spans both
     const int by = 488, bh = 46;
-    Section("", {16, 482, 144, 126});
+    Section("", {16, 482, 144, 118});
     joystick = std::make_unique<Joystick>(proc);
-    joystick->setBounds(28, 488, 120, 114);
+    joystick->setBounds(24, 488, 128, 106);
     content.addAndMakeVisible(*joystick);
-    Section("", {172, 482, 252, 126});
+    Section("", {172, 482, 252, 58});
     B("EDIT MODE", [this] { editButton(shift); }, [this] { return display->page != 0; }, {182, by, 56, bh});
     B("WRITE", [this] {
         if (shift) { proc.storeToLibrary(); shift = false; proc.touchedField = -1; flash = "STORED IN SLOT " + juce::String(proc.getCurrentProgram() + 1); flashTicks = 60; }
@@ -834,7 +936,7 @@ void MlxdEditor::layoutPanel() {
     }, nullptr, {242, by, 56, bh});
     B("EXIT", [this] { display->page = 0; display->sel = 0; shift = false; proc.touchedField = -1; }, nullptr, {302, by, 56, bh});
     B("SHIFT", [this] { shift = !shift; }, [this] { return shift; }, {362, by, 56, bh});
-    Section("", {436, 482, 344, 126});
+    Section("", {436, 482, 344, 58});
     B("MOTION MODE", [] {}, nullptr, {448, by, 76, bh});
     B("PLAY", [this] { proc.engine.seqPlaying = !proc.engine.seqPlaying.load(); }, [this] { return proc.engine.seqPlaying.load(); }, {530, by, 76, bh});
     B("REC", [this] { if (proc.engine.recording.load()) proc.engine.stopRec(); else proc.engine.startRec(); },
@@ -843,7 +945,8 @@ void MlxdEditor::layoutPanel() {
         if (shift) { proc.engine.clearSequence(); shift = false; proc.lastTouched = "SEQUENCE CLEARED"; }   // SHIFT + REST: clear
         else proc.engine.rest();
     }, nullptr, {694, by, 76, bh});
-    Section("", {792, 482, 892, 126});
+    Section("", {792, 482, 892, 58});
+    Section("", {792, 548, 892, 52});
     for (int i = 0; i < 16; i++) {
         auto b = std::make_unique<PanelButton>(juce::String(i + 1), [this, i] {
                                                    if (display->page > 0) { if (i < (int)editFields(proc, display->page).size()) display->sel = i; return; }
@@ -869,22 +972,22 @@ void MlxdEditor::layoutPanel() {
     };
     {
         auto b = std::make_unique<PanelButton>("DARK", [this] { setTheme(!Colours::dark); }, [] { return Colours::dark; });
-        b->setBounds(778, 620, 62, 44);
+        b->setBounds(800, 552, 60, 44);
         content.addAndMakeVisible(*b);
         buttons.push_back(std::move(b));
     }
-    bar("<", [this] { proc.setCurrentProgram(juce::jmax(0, proc.getCurrentProgram() - 1)); }, {1012, 620, 44, 44});
-    bar(">", [this] { proc.setCurrentProgram(juce::jmin(proc.getNumPrograms() - 1, proc.getCurrentProgram() + 1)); }, {1306, 620, 44, 44});
-    bar("BROWSE", [this] { if (browser->isVisible()) browser->setVisible(false); else browser->open(); }, {1360, 620, 72, 44});
-    bar("LOAD", [this] { loadDialog(); }, {1436, 620, 60, 44});
-    bar("SAVE", [this] { saveDialog(); }, {1500, 620, 60, 44});
-    bar("INIT", [this] { proc.initProgram(); }, {1564, 620, 54, 44});
-    bar("UNITS", [this] { unitsMenu(); }, {1622, 620, 62, 44});
+    bar("<", [this] { proc.setCurrentProgram(juce::jmax(0, proc.getCurrentProgram() - 1)); }, {868, 552, 40, 44});
+    bar(">", [this] { proc.setCurrentProgram(juce::jmin(proc.getNumPrograms() - 1, proc.getCurrentProgram() + 1)); }, {1240, 552, 40, 44});
+    bar("BROWSE", [this] { if (browser->isVisible()) browser->setVisible(false); else browser->open(); }, {1290, 552, 82, 44});
+    bar("LOAD", [this] { loadDialog(); }, {1378, 552, 70, 44});
+    bar("SAVE", [this] { saveDialog(); }, {1454, 552, 70, 44});
+    bar("INIT", [this] { proc.initProgram(); }, {1530, 552, 66, 44});
+    bar("UNITS", [this] { unitsMenu(); }, {1602, 552, 74, 44});
 
 
 
     browser = std::make_unique<PresetBrowser>(proc);
-    browser->setBounds(16, 18, kW - 32, 590);
+    browser->setBounds(16, 18, kW - 32, 522);
     browser->onError = [this](const juce::String& e) { showError(e); };
     content.addChildComponent(*browser);
 }
@@ -975,34 +1078,42 @@ void PanelSurface::paint(juce::Graphics& g) {
             g.drawText(titles[i], r.withHeight(26.f).toNearestInt(), juce::Justification::centred);
         }
     }
-    // bottom bar
-    const float by = 614.f;
+    // branding strip, right of the joystick and under the edit / sequencer buttons
+    const juce::Rectangle<float> brand(172.f, 548.f, 608.f, 52.f);
+    g.setColour(juce::Colours::black.withAlpha(Colours::dark ? 0.28f : 0.05f));
+    g.fillRoundedRectangle(brand, 8.f);
     g.setColour(Colours::frame());
-    g.drawHorizontalLine((int)by - 4, 16.f, (float)getWidth() - 16.f);
+    g.drawRoundedRectangle(brand.reduced(0.5f), 8.f, 1.2f);
+    const float by = brand.getY();
     g.setColour(Colours::text());
-    g.setFont(juce::Font(juce::FontOptions(44.f, juce::Font::bold)));
-    g.drawText("mlxd", juce::Rectangle<float>(30.f, by, 160.f, 56.f), juce::Justification::centredLeft);
-    g.fillRect(200.f, by + 6.f, 2.f, 44.f);
-    g.setFont(juce::Font(juce::FontOptions(12.f, juce::Font::bold)));
-    g.drawText("POLYPHONIC", juce::Rectangle<float>(216.f, by + 8.f, 220.f, 18.f), juce::Justification::centredLeft);
-    g.drawText("SYNTHESIZER", juce::Rectangle<float>(216.f, by + 30.f, 220.f, 18.f), juce::Justification::centredLeft);
-    g.fillRect(440.f, by + 6.f, 2.f, 44.f);
-    g.drawText("LOADS .MNLGXDPROG PROGRAMS", juce::Rectangle<float>(456.f, by + 8.f, 300.f, 18.f), juce::Justification::centredLeft);
-    g.drawText("RUNS .MNLGXDUNIT ADD-ONS", juce::Rectangle<float>(456.f, by + 30.f, 300.f, 18.f), juce::Justification::centredLeft);
+    g.setFont(juce::Font(juce::FontOptions(36.f, juce::Font::bold)).withExtraKerningFactor(-0.02f));
+    g.drawText("mlxd", juce::Rectangle<float>(188.f, by, 100.f, 52.f), juce::Justification::centredLeft);
+    g.setColour(Colours::accent());
+    g.fillRect(292.f, by + 12.f, 2.f, 28.f);
+    g.setColour(Colours::text());
+    g.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::bold)).withExtraKerningFactor(0.08f));
+    g.drawText("POLYPHONIC", juce::Rectangle<float>(304.f, by + 10.f, 140.f, 16.f), juce::Justification::centredLeft);
+    g.drawText("SYNTHESIZER", juce::Rectangle<float>(304.f, by + 27.f, 140.f, 16.f), juce::Justification::centredLeft);
+    g.setColour(Colours::frame());
+    g.fillRect(434.f, by + 12.f, 1.f, 28.f);
+    g.setColour(Colours::subtext());
+    g.setFont(juce::Font(juce::FontOptions(10.f, juce::Font::bold)).withExtraKerningFactor(0.06f));
+    g.drawText("LOADS .MNLGXDPROG PROGRAMS", juce::Rectangle<float>(446.f, by + 10.f, 210.f, 16.f), juce::Justification::centredLeft);
+    g.drawText("RUNS .MNLGXDUNIT ADD-ONS", juce::Rectangle<float>(446.f, by + 27.f, 210.f, 16.f), juce::Justification::centredLeft);
     // [byte] badge
-    const juce::Rectangle<float> badge(850.f, by + 4.f, 150.f, 50.f);
+    const juce::Rectangle<float> badge(666.f, by + 7.f, 104.f, 38.f);
     g.setColour(Colours::dark ? juce::Colour(0xff0a0a0b) : Colours::button());
-    g.fillRoundedRectangle(badge, 6.f);
+    g.fillRoundedRectangle(badge, 5.f);
     g.setColour(juce::Colours::white.withAlpha(0.9f));
-    g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 26.f, juce::Font::plain)));
+    g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 20.f, juce::Font::plain)));
     g.drawText("[byte]", badge, juce::Justification::centred);
-    // program name window
-    const juce::Rectangle<float> pw(1062.f, by + 6.f, 238.f, 44.f);
+    // program name window (between < and >)
+    const juce::Rectangle<float> pw(914.f, by + 5.f, 320.f, 42.f);
     g.setColour(Colours::display());
     g.fillRoundedRectangle(pw, 5.f);
     g.setColour(Colours::displayText());
-    g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 20.f, juce::Font::plain)));
-    g.drawText(programText ? programText() : juce::String(), pw, juce::Justification::centred);
+    g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 19.f, juce::Font::plain)));
+    g.drawFittedText(programText ? programText() : juce::String(), pw.reduced(8.f, 0.f).toNearestInt(), juce::Justification::centred, 1);
 }
 
 void MlxdEditor::timerCallback() {
@@ -1031,7 +1142,7 @@ void MlxdEditor::timerCallback() {
     proc.flash = flash;
     if (Colours::dark != proc.darkTheme) setTheme(proc.darkTheme);   // state restored by the host
     const auto name = proc.programName();
-    if (name != lastName) { lastName = name; content.repaint(1062, 614, 240, 60); }
+    if (name != lastName) { lastName = name; content.repaint(912, 548, 324, 52); }
 }
 
 void MlxdEditor::showError(const juce::String& e) {

@@ -36,7 +36,9 @@ and download **mlxd-windows-x64**. It contains `mlxd.vst3` (copy the whole folde
   REC records step by step or in real time, REST enters rests. See the
   [sequencer tutorial](docs/SEQUENCER-TUTORIAL.md).
 - **BROWSE** opens the preset browser: every program in `C:\Users\hg\Documents\mlxd` and its sub-folders,
-  searchable. Click to load, double-click to load and close; FOLDER picks another folder.
+  with a folder tree on the left (click a folder to list it and its sub-folders) and a search box. Click to
+  load, double-click to load and close; FOLDER picks another folder. The list you load from becomes the program
+  list, so `<` `>` step through it.
 - **Joystick:** left/right bends pitch; up/down drives the program's joystick assignments. MIDI pitch bend,
   mod wheel (CC1, joystick up), CC2 (joystick down) and aftertouch work too.
 - **EDIT MODE / WRITE / EXIT / SHIFT:** the settings without knobs (VPM and user-unit parameters, sequencer

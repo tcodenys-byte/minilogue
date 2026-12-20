@@ -122,7 +122,8 @@ public:
     std::function<void()> onClose;
     std::function<void(const juce::String&)> onError;
 
-    struct Entry { juce::File file; int index = 0; int count = 1; juce::String name, where; };
+    struct Entry { juce::File file; int index = 0; int count = 1; juce::String name, where, folder; mlxd::Program prog; };
+    void setFolder(const juce::String& rel);   // "" = all folders
 
 private:
     int getNumRows() override { return (int)shown.size(); }
@@ -136,6 +137,7 @@ public:
 private:
     void scan();
     void filter();
+    void buildTree(const juce::StringArray& dirs);
     void load(int row);
     juce::File folder() const;
 
@@ -143,6 +145,10 @@ private:
     juce::TextEditor search;
     PanelButton folderBtn, rescanBtn, closeBtn;
     juce::ListBox list;
+    juce::TreeView tree;
+    std::unique_ptr<juce::TreeViewItem> treeRoot;
+    juce::String folderSel;                  // selected folder, relative to the preset folder
+    juce::String libraryKey;                 // which list is currently the host's program list
     std::vector<Entry> all, shown;
     juce::String status;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
@@ -171,7 +177,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int kW = 1700, kH = 686;
+    static constexpr int kW = 1700, kH = 614;
 
 private:
     void timerCallback() override;

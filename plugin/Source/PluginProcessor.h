@@ -43,6 +43,7 @@ public:
     juce::String loadFile(const juce::File& f);     // .mnlgxdprog/.mnlgxdlib/.mnlgxdpreset/.mnlgxdunit; returns an error or ""
     juce::String saveProgram(const juce::File& f);  // writes a .mnlgxdprog
     void initProgram();
+    void setLibrary(std::vector<mlxd::Program> progs, int index);   // e.g. the preset browser's list
     void storeToLibrary();                          // SHIFT+WRITE: put the current sound into the current library slot
     bool darkTheme = false;                         // panel theme (saved with the state and as the default)
     static juce::PropertiesFile& settings();
