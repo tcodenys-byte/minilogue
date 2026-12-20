@@ -172,7 +172,7 @@ void Switch::paint(juce::Graphics& g) {
                               : juce::Rectangle<float>(r.getX() + 4.f, r.getCentreY() - 3.f, 6.f, 6.f);
         g.setColour(sel ? Colours::accent() : (Colours::dark ? juce::Colour(0xff4a4a50) : juce::Colour(0xff8f897d)));
         if (horizontal) g.fillRoundedRectangle(led, 2.f); else g.fillEllipse(led);
-        if (sel) { g.setColour((Colours::dark ? Colours::accentDeep() : Colours::accent()).withAlpha(Colours::dark ? 0.8f : 0.35f)); g.fillEllipse(led.expanded(3.f)); }
+        if (sel) { g.setColour((Colours::dark ? Colours::accentDeep() : Colours::accent()).withAlpha(Colours::dark ? 0.55f : 0.35f)); g.fillEllipse(led.expanded(3.f)); }
         g.setColour(sel ? Colours::text() : Colours::subtext());
         g.setFont(juce::Font(juce::FontOptions(10.5f, sel ? juce::Font::bold : juce::Font::plain)));
         auto tr = horizontal ? r.withTrimmedTop(9.f) : r.withTrimmedLeft(14.f);
@@ -210,7 +210,7 @@ void PanelButton::paint(juce::Graphics& g) {
     auto bar = juce::Rectangle<float>(b.getX() + b.getWidth() * 0.2f, b.getBottom() - 6.f, b.getWidth() * 0.6f, 3.f);
     g.setColour(on ? Colours::accent() : (Colours::dark ? juce::Colour(0xff3a2f44) : juce::Colour(0xff5a4a42)));
     g.fillRoundedRectangle(bar, 1.5f);
-    if (on) { g.setColour((Colours::dark ? Colours::accentDeep() : Colours::accent()).withAlpha(Colours::dark ? 0.85f : 0.3f)); g.fillRoundedRectangle(bar.expanded(2.f), 3.f); }
+    if (on) { g.setColour((Colours::dark ? Colours::accentDeep() : Colours::accent()).withAlpha(Colours::dark ? 0.6f : 0.3f)); g.fillRoundedRectangle(bar.expanded(2.f), 3.f); }
     if (sub.isNotEmpty()) {
         g.setColour(Colours::accent());
         g.setFont(juce::Font(juce::FontOptions(9.5f, juce::Font::bold)));

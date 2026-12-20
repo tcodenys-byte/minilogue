@@ -13,15 +13,15 @@ struct Colours {
     static juce::Colour frame() { return dark ? juce::Colour(0xff34343a) : juce::Colour(0xffbfb8a9); }
     static juce::Colour text() { return dark ? juce::Colour(0xffd9d6cf) : juce::Colour(0xff2f2d2a); }
     static juce::Colour subtext() { return dark ? juce::Colour(0xff8d8a84) : juce::Colour(0xff5d5a54); }
-    // accent: orange on the light panel; on the dark panel purple built around #4B006E (that exact colour for
-    // filled highlights, brighter shades of the same hue for thin arcs, LEDs and display text so they read)
-    static juce::Colour accent() { return dark ? juce::Colour(0xff8d2cc9) : juce::Colour(0xffe0592a); }
-    static juce::Colour accentDeep() { return dark ? juce::Colour(0xff4b006e) : juce::Colour(0xffe0592a); }
+    // accent: orange on the light panel; on the dark panel a vivid violet in the hue of #4B006E, bright enough to
+    // cut through the charcoal (deeper shade for filled highlights behind white text)
+    static juce::Colour accent() { return dark ? juce::Colour(0xffb24dff) : juce::Colour(0xffe0592a); }
+    static juce::Colour accentDeep() { return dark ? juce::Colour(0xff7d1fc4) : juce::Colour(0xffe0592a); }
     static juce::Colour onAccent() { return dark ? juce::Colours::white : juce::Colours::black; }   // text on a highlight
     static juce::Colour knob() { return juce::Colour(0xff1c1c1e); }
     static juce::Colour button() { return dark ? juce::Colour(0xff2e2e33) : juce::Colour(0xff2b2b2e); }
     static juce::Colour display() { return juce::Colour(0xff0d0d0f); }
-    static juce::Colour displayText() { return dark ? juce::Colour(0xffc99af0) : juce::Colour(0xfff09a3e); }
+    static juce::Colour displayText() { return dark ? juce::Colour(0xffdcaeff) : juce::Colour(0xfff09a3e); }
     static juce::Colour well() { return dark ? juce::Colour(0x1effffff) : juce::Colour(0x18000000); }   // switch background
 };
 
