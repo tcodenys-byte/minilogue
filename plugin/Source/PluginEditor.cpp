@@ -172,7 +172,7 @@ void Switch::paint(juce::Graphics& g) {
                               : juce::Rectangle<float>(r.getX() + 4.f, r.getCentreY() - 3.f, 6.f, 6.f);
         g.setColour(sel ? Colours::accent() : (Colours::dark ? juce::Colour(0xff4a4a50) : juce::Colour(0xff8f897d)));
         if (horizontal) g.fillRoundedRectangle(led, 2.f); else g.fillEllipse(led);
-        if (sel) { g.setColour(Colours::accent().withAlpha(0.35f)); g.fillEllipse(led.expanded(3.f)); }
+        if (sel) { g.setColour((Colours::dark ? Colours::accentDeep() : Colours::accent()).withAlpha(Colours::dark ? 0.8f : 0.35f)); g.fillEllipse(led.expanded(3.f)); }
         g.setColour(sel ? Colours::text() : Colours::subtext());
         g.setFont(juce::Font(juce::FontOptions(10.5f, sel ? juce::Font::bold : juce::Font::plain)));
         auto tr = horizontal ? r.withTrimmedTop(9.f) : r.withTrimmedLeft(14.f);
@@ -208,9 +208,9 @@ void PanelButton::paint(juce::Graphics& g) {
     g.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::bold)));
     g.drawFittedText(text, b.withTrimmedBottom(6.f).toNearestInt(), juce::Justification::centred, 2);
     auto bar = juce::Rectangle<float>(b.getX() + b.getWidth() * 0.2f, b.getBottom() - 6.f, b.getWidth() * 0.6f, 3.f);
-    g.setColour(on ? Colours::accent() : juce::Colour(0xff5a4a42));
+    g.setColour(on ? Colours::accent() : (Colours::dark ? juce::Colour(0xff3a2f44) : juce::Colour(0xff5a4a42)));
     g.fillRoundedRectangle(bar, 1.5f);
-    if (on) { g.setColour(Colours::accent().withAlpha(0.3f)); g.fillRoundedRectangle(bar.expanded(2.f), 3.f); }
+    if (on) { g.setColour((Colours::dark ? Colours::accentDeep() : Colours::accent()).withAlpha(Colours::dark ? 0.85f : 0.3f)); g.fillRoundedRectangle(bar.expanded(2.f), 3.f); }
     if (sub.isNotEmpty()) {
         g.setColour(Colours::accent());
         g.setFont(juce::Font(juce::FontOptions(9.5f, juce::Font::bold)));
@@ -435,16 +435,16 @@ struct FolderItem : juce::TreeViewItem {
     bool mightContainSubItems() override { return getNumSubItems() > 0; }
     int getItemHeight() const override { return 24; }
     void paintItem(juce::Graphics& g, int w, int h) override {
-        if (isSelected()) { g.setColour(Colours::accent().withAlpha(0.85f)); g.fillRoundedRectangle(0.f, 1.f, (float)w - 2.f, (float)h - 2.f, 3.f); }
+        if (isSelected()) { g.setColour(Colours::dark ? Colours::accentDeep() : Colours::accent().withAlpha(0.85f)); g.fillRoundedRectangle(0.f, 1.f, (float)w - 2.f, (float)h - 2.f, 3.f); }
         // folder glyph
         const auto ic = juce::Rectangle<float>(4.f, h * 0.5f - 6.f, 15.f, 11.f);
-        g.setColour(isSelected() ? juce::Colours::black.withAlpha(0.7f) : Colours::displayText().withAlpha(0.75f));
+        g.setColour(isSelected() ? Colours::onAccent().withAlpha(0.7f) : Colours::displayText().withAlpha(0.75f));
         g.fillRoundedRectangle(ic.withWidth(7.f).translated(0.f, -2.f), 1.5f);
         g.fillRoundedRectangle(ic, 2.f);
-        g.setColour(isSelected() ? juce::Colours::black : juce::Colours::white.withAlpha(0.88f));
+        g.setColour(isSelected() ? Colours::onAccent() : juce::Colours::white.withAlpha(0.88f));
         g.setFont(juce::Font(juce::FontOptions(14.f, rel.isEmpty() ? juce::Font::bold : juce::Font::plain)));
         g.drawText(name, 26, 0, w - 70, h, juce::Justification::centredLeft);
-        g.setColour(isSelected() ? juce::Colours::black.withAlpha(0.7f) : juce::Colours::white.withAlpha(0.4f));
+        g.setColour(isSelected() ? Colours::onAccent().withAlpha(0.7f) : juce::Colours::white.withAlpha(0.4f));
         g.setFont(juce::Font(juce::FontOptions(12.f)));
         g.drawText(juce::String(count), w - 44, 0, 38, h, juce::Justification::centredRight);
     }
@@ -506,6 +506,10 @@ PresetBrowser::~PresetBrowser() { alive->store(false); tree.setRootItem(nullptr)
 
 void PresetBrowser::applyTheme() {
     search.setColour(juce::TextEditor::outlineColourId, Colours::frame());
+    search.setColour(juce::TextEditor::focusedOutlineColourId, Colours::accent());
+    search.setColour(juce::TextEditor::textColourId, Colours::displayText());
+    search.setColour(juce::CaretComponent::caretColourId, Colours::displayText());
+    search.setColour(juce::TextEditor::highlightColourId, Colours::accentDeep().withAlpha(0.6f));
     search.setTextToShowWhenEmpty("search name, folder or file", Colours::subtext());
     list.setColour(juce::ListBox::outlineColourId, Colours::frame());
     list.setColour(juce::ListBox::backgroundColourId, Colours::dark ? juce::Colour(0xff0e0e10) : juce::Colour(0xff1a1a1c));
@@ -661,12 +665,12 @@ void PresetBrowser::load(int row) {
 void PresetBrowser::paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected) {
     if (row < 0 || row >= (int)shown.size()) return;
     const auto& e = shown[(size_t)row];
-    if (selected) { g.setColour(Colours::accent().withAlpha(0.85f)); g.fillRect(0, 0, w, h); }
+    if (selected) { g.setColour(Colours::dark ? Colours::accentDeep() : Colours::accent().withAlpha(0.85f)); g.fillRect(0, 0, w, h); }
     else if (row % 2) { g.setColour(juce::Colours::white.withAlpha(0.03f)); g.fillRect(0, 0, w, h); }
-    g.setColour(selected ? juce::Colours::black : (row == loadedRow ? Colours::accent() : Colours::displayText()));
+    g.setColour(selected ? Colours::onAccent() : (row == loadedRow ? Colours::accent() : Colours::displayText()));
     g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 15.f, juce::Font::bold)));
     g.drawText(e.name, 14, 0, 260, h, juce::Justification::centredLeft);
-    g.setColour(selected ? juce::Colours::black.withAlpha(0.75f) : juce::Colours::white.withAlpha(0.5f));
+    g.setColour(selected ? Colours::onAccent().withAlpha(0.75f) : juce::Colours::white.withAlpha(0.5f));
     g.setFont(juce::Font(juce::FontOptions(13.f)));
     const juce::String where = e.where + (e.count > 1 ? "  #" + juce::String(e.index + 1) : juce::String());
     g.drawText(where, 286, 0, w - 300, h, juce::Justification::centredLeft);
@@ -725,6 +729,7 @@ MlxdEditor::MlxdEditor(MlxdProcessor& p) : AudioProcessorEditor(&p), proc(p) {
     content.count = si;
     content.programText = [this] { return proc.programName(); };
     Colours::dark = proc.darkTheme;
+    look.setColour(juce::PopupMenu::highlightedBackgroundColourId, Colours::dark ? Colours::accentDeep() : Colours::accent());
     browser->applyTheme();
     setResizable(true, true);
     setResizeLimits(kW / 2, kH / 2, kW * 2, kH * 2);
@@ -994,6 +999,7 @@ void MlxdEditor::layoutPanel() {
 
 void MlxdEditor::setTheme(bool dark) {
     Colours::dark = dark;
+    look.setColour(juce::PopupMenu::highlightedBackgroundColourId, dark ? Colours::accentDeep() : Colours::accent());
     proc.darkTheme = dark;
     MlxdProcessor::settings().setValue("dark", dark);
     MlxdProcessor::settings().saveIfNeeded();
