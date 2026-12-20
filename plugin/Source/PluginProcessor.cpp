@@ -309,6 +309,7 @@ void MlxdProcessor::getStateInformation(juce::MemoryBlock& destData) {
     for (auto& p : library) libs.write(p.raw.data(), p.raw.size());
     t.setProperty("library", juce::Base64::toBase64(libs.getData(), libs.getDataSize()), nullptr);
     t.setProperty("current", currentProgram, nullptr);
+    t.setProperty("presetFolder", presetFolder, nullptr);
     juce::MemoryOutputStream s(destData, false);
     t.writeToStream(s);
 }
@@ -326,6 +327,7 @@ void MlxdProcessor::setStateInformation(const void* data, int sizeInBytes) {
         if (library.empty()) library.push_back(Program());
     }
     currentProgram = juce::jlimit(0, (int)library.size() - 1, (int)t["current"]);
+    presetFolder = t["presetFolder"].toString();
     {
         const std::lock_guard<std::mutex> g(engine.lock);
         for (auto& s : engine.oscSlots) s = {};

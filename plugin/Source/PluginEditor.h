@@ -96,6 +96,43 @@ private:
     juce::Point<float> pos;
 };
 
+// preset browser: every program in the preset folder (and its sub-folders), searchable; click to load
+class PresetBrowser : public juce::Component, private juce::ListBoxModel {
+public:
+    explicit PresetBrowser(MlxdProcessor& p);
+    ~PresetBrowser() override;
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void open();                      // show and (re)scan
+    std::function<void()> onClose;
+    std::function<void(const juce::String&)> onError;
+
+    struct Entry { juce::File file; int index = 0; int count = 1; juce::String name, where; };
+
+private:
+    int getNumRows() override { return (int)shown.size(); }
+    void paintListBoxItem(int row, juce::Graphics&, int w, int h, bool selected) override;
+    void listBoxItemClicked(int row, const juce::MouseEvent&) override;
+    void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
+    void returnKeyPressed(int row) override;
+    void selectedRowsChanged(int row) override;
+    void scan();
+    void filter();
+    void load(int row);
+    juce::File folder() const;
+
+    MlxdProcessor& proc;
+    juce::TextEditor search;
+    PanelButton folderBtn, rescanBtn, closeBtn;
+    juce::ListBox list;
+    std::vector<Entry> all, shown;
+    juce::String status;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
+    std::unique_ptr<juce::FileChooser> chooser;
+    int loadedRow = -1;
+    bool scanning = false;
+};
+
 // the panel surface: section frames, titles and the bottom bar
 class PanelSurface : public juce::Component {
 public:
@@ -139,6 +176,7 @@ private:
     std::unique_ptr<ui::Joystick> joystick;
     std::unique_ptr<juce::MidiKeyboardComponent> keys;
     std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<ui::PresetBrowser> browser;
     juce::Rectangle<int> sections[16];
     juce::String sectionTitles[16];
     int si = 0;
